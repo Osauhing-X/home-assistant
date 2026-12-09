@@ -1,10 +1,10 @@
-name: Workspace Home Assistant add-on acceptance
+name: Osaühing X Home Assistant app acceptance
 on:
   push:
     branches: [main]
-    paths: ['workspace/**', 'integrations/x_entities/**', 'X/**', '.github/workflows/workspace-addon.yml']
+    paths: ['addon/**', 'integrations/x_entities/**', 'tests/**', 'repository.yaml', '.github/workflows/workspace-addon.yml']
   pull_request:
-    paths: ['workspace/**', 'integrations/x_entities/**', 'X/**', '.github/workflows/workspace-addon.yml']
+    paths: ['addon/**', 'integrations/x_entities/**', 'tests/**', 'repository.yaml', '.github/workflows/workspace-addon.yml']
 permissions:
   contents: read
 jobs:
@@ -23,14 +23,24 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
-      - run: node --test workspace/tests/package.test.mjs
-      - run: python -m unittest discover -s workspace/tests -p 'test_*.py'
+      - run: node --test tests/package.test.mjs
+      - run: python -m unittest discover -s tests -p 'test_*.py'
       - uses: docker/setup-qemu-action@v3
         if: matrix.arch == 'arm64'
         with:
           platforms: arm64
-      - name: Build the installer from the pinned shared Core index
-        run: docker build --platform linux/${{ matrix.arch }} --tag workspace-ha-acceptance workspace
+      - name: Build X Platform
+        run: docker build --platform linux/${{ matrix.arch }} --tag x-platform-ha-acceptance addon/x_platform
+      - name: Verify native component installation from the X Platform image
+        run: |
+          config="$(mktemp -d)"
+          trap 'rm -rf "$config"' EXIT
+          docker run --rm --platform linux/${{ matrix.arch }} --network none \
+            --mount "type=bind,source=$config,target=/homeassistant" x-platform-ha-acceptance \
+            python -c 'from pathlib import Path; from adapter import install_component; source=Path("/app/extaas_com"); target=Path("/homeassistant"); assert install_component(source,target) == "installed"; assert install_component(source,target) == "present"'
+          test -f "$config/custom_components/extaas_com/manifest.json"
+      - name: Build the installer from the public Workspace Core image
+        run: docker build --platform linux/${{ matrix.arch }} --tag workspace-ha-acceptance addon/workspace_core
       - name: Verify isolated startup and persistent restart without Home Assistant credentials
         run: |
           cleanup() {
@@ -43,7 +53,7 @@ jobs:
           docker run --detach --platform linux/${{ matrix.arch }} --name workspace-ha-acceptance-test --network none \
             --mount type=volume,source=workspace-ha-acceptance-data,target=/data \
             --env SUPERVISOR_TOKEN=SYNTHETIC_TEST_CREDENTIAL --env HASSIO_TOKEN=SYNTHETIC_TEST_CREDENTIAL workspace-ha-acceptance
-          docker cp workspace/tests/container-smoke.mjs workspace-ha-acceptance-test:/tmp/acceptance.mjs
+          docker cp tests/container-smoke.mjs workspace-ha-acceptance-test:/tmp/acceptance.mjs
           docker exec --user 1000 workspace-ha-acceptance-test node /tmp/acceptance.mjs
           docker restart --time 45 workspace-ha-acceptance-test
           docker exec --user 1000 workspace-ha-acceptance-test node /tmp/acceptance.mjs after-restart
@@ -56,5 +66,5 @@ jobs:
         run: |
           docker run --rm --network none --entrypoint python \
             --mount type=bind,source="$PWD/integrations/x_entities/custom_components",target=/config/custom_components,readonly \
-            --mount type=bind,source="$PWD/workspace/tests/ha-framework-acceptance.py",target=/tmp/ha-framework-acceptance.py,readonly \
+            --mount type=bind,source="$PWD/tests/ha-framework-acceptance.py",target=/tmp/ha-framework-acceptance.py,readonly \
             ghcr.io/home-assistant/home-assistant@sha256:1b64d38f38d922bf9d59336451fd6453e1d614f934456af4ee3d2a51061be3a4 /tmp/ha-framework-acceptance.py

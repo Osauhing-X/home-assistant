@@ -1,22 +1,10 @@
-# Workspace for Home Assistant
+# Osaühing X apps for Home Assistant
 
-Install the same **Workspace Core** used by standalone Docker as a Home Assistant add-on. There is one maintained package manager and runtime; the separate X Platform has been retired from this repository.
+[Add the Osaühing X repository to Home Assistant](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FOsauhing-X%2Fhome-assistant)
 
-[Add this repository to Home Assistant](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https://github.com/Osauhing-X/home-assistant)
+1. Install and start [**X Platform**](addon/x_platform/). It adds the native [X Entities](integrations/x_entities/) files if missing. It never replaces an existing installation. After the first copy, restart Home Assistant and add **Workspace Entities** under **Settings → Devices & services** if it is not already configured.
+2. Open **X Platform** in Home Assistant and choose **Open Workspace Core in Home Assistant** only if you want Workspace. Home Assistant installs and runs [**Workspace Core**](addon/workspace_core/) as a separate app. It uses the official Core image and its own persistent data and sign-in.
 
-## Packages
+The apps support Home Assistant with Supervisor on amd64 and aarch64. The X Platform adapter offers the install in the app store; it does not need the Docker socket or a Supervisor control token. Workspace can also be installed directly from the store without X Platform.
 
-| Content | Purpose | Status |
-| --- | --- | --- |
-| [Workspace Core](workspace/) | Home Assistant installer/runtime for the shared Core image. Modules, integrations, Applications, automations, cron and jobs use the same Core. | amd64/aarch64 add-on; real HA host acceptance required. |
-| [Home Assistant Entities](integrations/x_entities/) | Native HA custom component, with a separate Workspace manifest restricted to home-assistant. | Read-only Core connectivity plus retained legacy publishers; native install/restart required. |
-| [RTSP to ONVIF](packaging/rtsp_to_onvif/) | Separate camera bridge add-on package. | Staged package; not automatically bundled with Workspace. |
-| [Legacy Applications](applications/) | Existing application sources, including Popcorn. | Not automatically converted to Workspace manifests or data contracts. |
-
-## Replacing an existing X installation
-
-Back up its complete Supervisor data before removing it. The new workspace_core add-on has its own persistent /data; the old X manager registry is not a Core registry and must not overwrite it. Keep the stopped old installation/backup until supported application data has been checked in Core. This source change does not uninstall or delete an already installed HA add-on.
-
-See [Workspace installation and migration](workspace/DOCS.md). Previous X code remains recoverable in Git history; no second X runtime is maintained at HEAD. Native HA domain extaas_com is retained so existing entities do not need blanket deletion/recreation.
-
-Package host compatibility and capabilities determine whether a package runs on a host. Compatibility does not grant device access, HA control, credentials or permission to execute untrusted code.
+Back up any legacy X Platform or Workspace app before upgrading. Existing app slugs and the native integration domain stay the same. The old manager's app registry is not a Workspace Core registry. Removing old source packages from this repository does not delete already installed containers or their saved data.
