@@ -32,5 +32,5 @@ body { background: var(--oux-html); }
 .data-bridge > summary { min-block-size:36px; align-content:center; padding-inline:var(--platform-inset); cursor:pointer; background:var(--oux-box); font-weight:600; }
 .data-bridge:not([open]) > summary { border-end-start-radius:4px; border-end-end-radius:4px; }
 .bridge-body { padding:var(--platform-inset); }
-.bridge-box { padding:.85rem; border:1px solid var(--platform-line); border-radius:5px; background:var(--oux-panel); }
+.bridge-box { padding:.85rem; border:1px solid var(--platform-line); border-radius:5px; background:var(--oux-html); }
 .bridge-box h3 + p { margin-block:.3rem; }
