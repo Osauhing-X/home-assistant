@@ -23,7 +23,11 @@ discovery:
 homeassistant_api: false
 hassio_api: false
 map:
-  - homeassistant_config:rw
+  - type: homeassistant_config
+    read_only: false
+  - type: addon_config
+    read_only: false
+    path: /srv/workspace/data
 options:
   install_x_entities: true
   apply_x_entities_updates: false

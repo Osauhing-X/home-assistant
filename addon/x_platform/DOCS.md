@@ -8,7 +8,7 @@ The launcher installs X Entities under `custom_components/extaas_com` without ed
 
 A newer bundled X Entities version is staged, not applied automatically by default. To apply it, enable **Apply X Entities updates** in app options and restart X Platform, then restart Home Assistant. The previous component files are backed up in `/data/x-entities-backups`. Do not edit the staged folder. The integration does not downgrade or overwrite an equal-version installation.
 
-Core updates are packaged with X Platform. The app starts Core as a separate non-root process in the same container, with an explicit filesystem allowlist and without Supervisor credentials. Its durable data is at `/data/workspace`; the host needs Landlock ABI 3 or newer for Core to start. If unavailable, the launcher remains usable and reports the startup problem. No Docker socket is mounted. The filesystem policy denies Core access to the Home Assistant configuration mount. Do not expose the Workspace port directly to the internet.
+Core updates are packaged with X Platform. The app starts Core as a separate non-root process in the same container, within its own filesystem root and without Supervisor credentials. Its `/data` is this add-on’s dedicated configuration storage, not the Home Assistant configuration folder. The launcher reports Core startup failures separately. No Docker socket is mounted. Do not expose the Workspace port directly to the internet.
 
 ## If you already installed the separate Workspace Core app
 

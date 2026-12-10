@@ -23,7 +23,7 @@ class RuntimeTests(unittest.TestCase):
             "CORE_BUILD_REVISION": "test",
         }, clear=True):
             env = runtime.core_environment()
-        self.assertEqual(env["CORE_DATA_PATH"], "/data/workspace")
+        self.assertEqual(env["CORE_DATA_PATH"], "/data")
         self.assertEqual(env["WORKSPACE_HOST_PLATFORM"], "home-assistant")
         self.assertEqual(env["CORE_BUILD_REVISION"], "test")
         self.assertFalse(any("TOKEN" in key for key in env))

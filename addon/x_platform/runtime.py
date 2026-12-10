@@ -3,8 +3,9 @@
 import json
 import os
 from pathlib import Path
-import pwd
 import signal
+import shutil
+import stat
 import socket
 import subprocess
 from threading import Event, Thread
@@ -13,7 +14,9 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from adapter import DOMAIN, ThreadingHTTPServer, handler_for, prepare_components
 
-DATA = Path("/data/workspace")
+CORE_ROOT = Path("/srv/workspace")
+DATA = CORE_ROOT / "data"
+CORE_UID = CORE_GID = 1000
 CORE_PORT = 3000
 HEALTH_URL = f"http://127.0.0.1:{CORE_PORT}/health"
 SUPERVISOR_DISCOVERY_URL = "http://supervisor/discovery"
@@ -31,23 +34,44 @@ def core_environment():
     # Keep HA credentials and app options out of the Workspace process.
     safe = {key: os.environ[key] for key in ("TZ", "LANG", "CORE_BUILD_REVISION", "CORE_BUILD_CREATED") if key in os.environ}
     return {
-        **safe, "PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(DATA), "NODE_ENV": "production",
-        "WORKSPACE_HOST_PLATFORM": "home-assistant", "CORE_DATA_PATH": str(DATA),
+        **safe, "PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/data", "NODE_ENV": "production",
+        "WORKSPACE_HOST_PLATFORM": "home-assistant", "CORE_DATA_PATH": "/data",
         "HOST": "0.0.0.0", "PORT": str(CORE_PORT),
     }
 
 
 def start_core():
-    node = pwd.getpwnam("node")
-    DATA.mkdir(mode=0o700, exist_ok=True)
-    if DATA.is_symlink() or not DATA.is_dir():
-        raise ValueError("Workspace data directory is not a normal directory.")
+    mounts = Path("/proc/self/mountinfo").read_text().splitlines()
+    if DATA.is_symlink() or not DATA.is_dir() or not any(line.split()[4] == str(DATA) for line in mounts):
+        raise ValueError("The dedicated Workspace storage mount is missing.")
     DATA.chmod(0o700)
-    os.chown(DATA, node.pw_uid, node.pw_gid)
+    os.chown(DATA, CORE_UID, CORE_GID)
+
+    # Docker supplies these to the outer container; copy only its network
+    # configuration into Core's own root. Do not copy options or tokens.
+    for name in ("hosts", "hostname", "resolv.conf"):
+        destination = CORE_ROOT / "etc" / name
+        if destination.is_symlink():
+            destination.unlink()
+        shutil.copyfile(Path("/etc") / name, destination)
+        destination.chmod(0o644)
+
+    dev = CORE_ROOT / "dev"
+    dev.mkdir(exist_ok=True)
+    for name, mode, major, minor in (("null", 0o666, 1, 3), ("urandom", 0o444, 1, 9), ("random", 0o444, 1, 8)):
+        target = dev / name
+        if not target.exists():
+            os.mknod(target, stat.S_IFCHR | mode, os.makedev(major, minor))
+            target.chmod(mode)
+        else:
+            info = target.lstat()
+            if not stat.S_ISCHR(info.st_mode) or info.st_rdev != os.makedev(major, minor):
+                raise ValueError("Workspace runtime contains an unexpected device.")
+
     return subprocess.Popen(
-        ["/sbin/su-exec", "node:node", "/usr/local/bin/oux-workspace-sandbox",
-         "/usr/local/bin/workspace-core", "node", "runtime/core-server.js"],
-        cwd="/app", env=core_environment(), start_new_session=True,
+        ["/bin/busybox", "chroot", str(CORE_ROOT), "/sbin/su-exec", "node:node", "/bin/sh", "-ec",
+         "cd /app && exec /usr/local/bin/workspace-core node runtime/core-server.js"],
+        cwd="/", env=core_environment(), stdin=subprocess.DEVNULL, start_new_session=True,
     )
 
 

@@ -7,7 +7,8 @@ const read = path => readFileSync(new URL(path, root), 'utf8');
 test('X Platform is the sole add-on, embedding Core and declaring native discovery', () => {
   const x = read('addon/x_platform/config.yaml');
   assert.match(x, /^slug: x_platform$/m);
-  assert.match(x, /^  - homeassistant_config:rw$/m);
+  assert.match(x, /type: homeassistant_config\s+read_only: false/);
+  assert.match(x, /type: addon_config\s+read_only: false\s+path: \/srv\/workspace\/data/);
   assert.match(x, /^ingress: true$/m);
   assert.match(x, /webui: http:\/\/\[HOST\]:\[PORT:3000\]\/login/);
   assert.match(x, /^  3000\/tcp: 3012$/m);
@@ -18,7 +19,7 @@ test('X Platform is the sole add-on, embedding Core and declaring native discove
   assert.match(x, /^  - aarch64$/m);
   assert.match(x, /^  - amd64$/m);
   assert.match(read('addon/x_platform/Dockerfile'), /^ARG CORE_IMAGE=ghcr.io\/osauhing-x\/workspace-core:latest$/m);
-  assert.match(read('addon/x_platform/runtime.py'), /"node:node", "\/usr\/local\/bin\/oux-workspace-sandbox"/);
+  assert.match(read('addon/x_platform/runtime.py'), /"chroot", str\(CORE_ROOT\), "\/sbin\/su-exec", "node:node"/);
   for (const retired of ['X', 'workspace', 'addon/workspace_core', 'applications', 'packaging/rtsp_to_onvif']) {
     assert.equal(existsSync(new URL(retired, root)), false);
   }

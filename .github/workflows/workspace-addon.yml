@@ -80,14 +80,14 @@ jobs:
           trap cleanup EXIT
           docker volume create x-platform-combined-data
           docker run --detach --platform linux/${{ matrix.arch }} --name x-platform-combined-test --network none \
-            --mount type=volume,source=x-platform-combined-data,target=/data \
+            --mount type=volume,source=x-platform-combined-data,target=/srv/workspace/data \
             --mount "type=bind,source=$config,target=/homeassistant" \
             --env SUPERVISOR_TOKEN=SYNTHETIC_TEST_CREDENTIAL --env HASSIO_TOKEN=SYNTHETIC_TEST_CREDENTIAL x-platform-ha-acceptance
-          docker cp tests/container-smoke.mjs x-platform-combined-test:/tmp/acceptance.mjs
-          docker exec --user 1000 x-platform-combined-test node /tmp/acceptance.mjs
-          docker exec --user 1000 x-platform-combined-test /usr/local/bin/oux-workspace-sandbox node -e 'const fs = require("node:fs"); const assert = require("node:assert/strict"); assert.throws(() => fs.readFileSync("/homeassistant/isolated-test.txt"), {code:"EACCES"}); assert.ok(fs.statSync("/data/workspace").isDirectory())'
+          docker cp tests/container-smoke.py x-platform-combined-test:/tmp/acceptance.py
+          docker exec --user 1000 x-platform-combined-test python3 /tmp/acceptance.py
+          docker exec x-platform-combined-test /bin/busybox chroot /srv/workspace /sbin/su-exec node:node node -e 'const fs = require("node:fs"); const assert = require("node:assert/strict"); assert.throws(() => fs.readFileSync("/homeassistant/isolated-test.txt"), {code:"ENOENT"}); assert.ok(fs.statSync("/data").isDirectory())'
           docker restart --time 30 x-platform-combined-test
-          docker exec --user 1000 x-platform-combined-test node /tmp/acceptance.mjs after-restart
+          docker exec --user 1000 x-platform-combined-test python3 /tmp/acceptance.py after-restart
   native-ha:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
