@@ -74,13 +74,15 @@ jobs:
           cleanup() {
             docker logs x-platform-combined-test || true
             docker rm --force x-platform-combined-test >/dev/null 2>&1 || true
-            docker volume rm x-platform-combined-data >/dev/null 2>&1 || true
+            docker volume rm x-platform-combined-data x-platform-adapter-data >/dev/null 2>&1 || true
             sudo rm -rf -- "$config"
           }
           trap cleanup EXIT
           docker volume create x-platform-combined-data
+          docker volume create x-platform-adapter-data
           docker run --detach --platform linux/${{ matrix.arch }} --name x-platform-combined-test --network none \
             --mount type=volume,source=x-platform-combined-data,target=/srv/workspace/data \
+            --mount type=volume,source=x-platform-adapter-data,target=/data \
             --mount "type=bind,source=$config,target=/homeassistant" \
             --env SUPERVISOR_TOKEN=SYNTHETIC_TEST_CREDENTIAL --env HASSIO_TOKEN=SYNTHETIC_TEST_CREDENTIAL x-platform-ha-acceptance
           docker cp tests/container-smoke.py x-platform-combined-test:/tmp/acceptance.py

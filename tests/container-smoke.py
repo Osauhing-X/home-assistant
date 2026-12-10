@@ -20,12 +20,17 @@ else:
 
 with urlopen("http://127.0.0.1:3000/login", timeout=5) as response:
     assert response.status == 200
-try:
-    urlopen("http://127.0.0.1:8099/", timeout=5)
-except HTTPError as error:
-    assert error.code == 403
+for _ in range(30):
+    try:
+        with urlopen("http://127.0.0.1:8099/", timeout=2):
+            raise AssertionError("Launcher must reject direct access")
+    except HTTPError as error:
+        assert error.code == 403
+        break
+    except URLError:
+        time.sleep(0.5)
 else:
-    raise AssertionError("Launcher must reject direct access")
+    raise AssertionError("Launcher did not start")
 
 for proc in Path("/proc").iterdir():
     if not proc.name.isdecimal():
