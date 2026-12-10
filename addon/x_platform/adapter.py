@@ -166,13 +166,10 @@ def private_ipv4(value):
     return str(addr) if any(addr in network for network in LAN_NETWORKS) else None
 
 
-def workspace_link(headers, port, override=""):
-    """Build only a private-IP URL from the ingress peer's local host or an explicit IP."""
+def workspace_link(headers, port):
+    """Build only a private-IP URL from the ingress peer's local host."""
     if type(port) is not int or not 1 <= port <= 65535:
         return ""
-    if override:
-        address = private_ipv4(override)
-        return f"http://{address}:{port}/login" if address else ""
     candidates = [headers.get("Referer", ""), "//" + headers.get("Host", "")]
     for value in candidates:
         try:
