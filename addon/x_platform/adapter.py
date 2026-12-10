@@ -2,6 +2,8 @@
 
 import fcntl
 import hashlib
+from ipaddress import IPv4Address, IPv4Network
+import socket
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -10,19 +12,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 import shutil
 import tempfile
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlsplit
 
 DOMAIN = "extaas_com"
 REPOSITORY = "https://github.com/Osauhing-X/home-assistant"
 REPOSITORY_ID = hashlib.sha1(REPOSITORY.lower().encode(), usedforsecurity=False).hexdigest()[:8]
-def app_store_url(slug):
-    return "https://my.home-assistant.io/redirect/supervisor_app/?" + urlencode({
-        "app": f"{REPOSITORY_ID}_{slug}",
-        "repository_url": REPOSITORY,
-    })
 
-
-SETTINGS_URL = app_store_url("x_platform")
+SETTINGS_URL = f"/config/app/{REPOSITORY_ID}_x_platform/config"
 STATES = {
     "installed": "Restart Home Assistant",
     "staged": "Update ready",
@@ -158,7 +154,49 @@ def version_labels(source, config):
     return installed, version_label(source)
 
 
-def html_page(status, installed="—", available="—", core_status="Starting Workspace Core…"):
+LAN_NETWORKS = tuple(IPv4Network(cidr) for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
+LOCAL_NAME = re.compile(r"[a-z0-9](?:[a-z0-9.-]{0,250}[a-z0-9])?\.(?:home(?:\.arpa)?|lan|local)", re.IGNORECASE)
+
+
+def private_ipv4(value):
+    try:
+        addr = IPv4Address(value)
+    except ValueError:
+        return None
+    return str(addr) if any(addr in network for network in LAN_NETWORKS) else None
+
+
+def workspace_link(headers, port, override=""):
+    """Build only a private-IP URL from the ingress peer's local host or an explicit IP."""
+    if type(port) is not int or not 1 <= port <= 65535:
+        return ""
+    if override:
+        address = private_ipv4(override)
+        return f"http://{address}:{port}/login" if address else ""
+    candidates = [headers.get("Referer", ""), "//" + headers.get("Host", "")]
+    for value in candidates:
+        try:
+            url = urlsplit(value)
+        except ValueError:
+            continue
+        if url.scheme not in {"", "http", "https"} or url.username or url.password or not url.hostname:
+            continue
+        # Do not resolve public or arbitrary browser-supplied names.
+        host = url.hostname.rstrip(".")
+        address = private_ipv4(host)
+        if not address and LOCAL_NAME.fullmatch(host):
+            try:
+                records = socket.getaddrinfo(host, None, socket.AF_INET, socket.SOCK_STREAM)
+                addresses = {address for row in records if (address := private_ipv4(row[4][0]))}
+                address = next(iter(addresses)) if len(addresses) == 1 else None
+            except OSError:
+                continue
+        if address:
+            return f"http://{address}:{port}/login"
+    return ""
+
+
+def html_page(status, installed="—", available="—", core_status="Starting Workspace Core…", core_url=""):
     app = Path(__file__).parent
     template = app / "launcher.html"
     if not template.is_file():
@@ -169,6 +207,9 @@ def html_page(status, installed="—", available="—", core_status="Starting Wo
         "INSTALLED": installed,
         "AVAILABLE": available,
         "CORE_STATUS": core_status,
+        "CORE_URL": core_url,
+        "CORE_LINK_DISPLAY": "inline-flex" if core_url else "none",
+        "CORE_HINT_DISPLAY": "none" if core_url else "block",
         "SETTINGS_URL": SETTINGS_URL,
     }
     return re.sub(
@@ -178,7 +219,8 @@ def html_page(status, installed="—", available="—", core_status="Starting Wo
     ).encode()
 
 
-def handler_for(status, installed="—", available="—", core_status=lambda: "Starting Workspace Core…"):
+def handler_for(status, installed="—", available="—", core_status=lambda: "Starting Workspace Core…",
+                core_link=lambda headers: ""):
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -188,7 +230,7 @@ def handler_for(status, installed="—", available="—", core_status=lambda: "S
             if urlsplit(self.path).path not in ("/", ""):
                 self.send_error(404)
                 return
-            page = html_page(status, installed, available, core_status())
+            page = html_page(status, installed, available, core_status(), core_link(self.headers))
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(page)))

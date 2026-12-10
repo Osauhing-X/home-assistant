@@ -42,6 +42,17 @@ class RuntimeTests(unittest.TestCase):
             "service": "extaas_com", "config": {"host": "81aa81c8-x-platform", "port": 3000},
         })
 
+    def test_supervisor_reports_real_mapped_port_or_none(self):
+        with patch.dict(runtime.os.environ, {"SUPERVISOR_TOKEN": "synthetic"}, clear=True):
+            with patch.object(runtime.HTTP, "open") as opener:
+                response = opener.return_value.__enter__.return_value
+                response.read.return_value = b'{"result":"ok","data":{"network":{"3000/tcp":4012}}}'
+                self.assertEqual(runtime.mapped_core_port(), 4012)
+                for value in (None, True, 99999, "4012"):
+                    response.read.return_value = json.dumps({"result":"ok","data":{"network":{"3000/tcp":value}}}).encode()
+                    self.assertIsNone(runtime.mapped_core_port())
+        self.assertEqual(opener.call_args.args[0].full_url, "http://supervisor/addons/self/info")
+
     def test_core_health_rejects_non_core_and_large_responses(self):
         with patch.object(runtime.HTTP, "open") as opener:
             response = opener.return_value.__enter__.return_value

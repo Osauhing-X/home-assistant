@@ -5,7 +5,6 @@ import tempfile
 import threading
 import unittest
 from urllib.error import HTTPError
-from urllib.parse import parse_qs, urlsplit
 from urllib.request import urlopen
 from unittest.mock import patch
 
@@ -80,14 +79,30 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(adapter.install_component(SOURCE, self.ha, apply_updates=True), "present")
         self.assertEqual(adapter.component_version(self.dest), (99, 0, 0))
 
-    def test_settings_link_uses_x_platform_slug(self):
-        url = urlsplit(adapter.SETTINGS_URL)
-        self.assertEqual(url.hostname, "my.home-assistant.io")
-        self.assertEqual(url.path, "/redirect/supervisor_app/")
-        self.assertEqual(parse_qs(url.query), {
-            "app": [f"{adapter.REPOSITORY_ID}_x_platform"],
-            "repository_url": [adapter.REPOSITORY],
-        })
+    def test_settings_link_opens_native_configuration(self):
+        self.assertEqual(adapter.SETTINGS_URL, f"/config/app/{adapter.REPOSITORY_ID}_x_platform/config")
+
+    def test_workspace_url_uses_lan_ip_and_the_actual_mapped_port(self):
+        dns_result = [(adapter.socket.AF_INET, adapter.socket.SOCK_STREAM, 0, "", ("10.0.0.2", 0))]
+        with patch.object(adapter.socket, "getaddrinfo", return_value=dns_result) as dns:
+            self.assertEqual(adapter.workspace_link({"Referer": "http://ha.home:8123/app/test"}, 3012),
+                             "http://10.0.0.2:3012/login")
+        dns.assert_called_once()
+        self.assertEqual(adapter.workspace_link({"Host": "192.168.1.5:8123"}, 4200), "http://192.168.1.5:4200/login")
+        self.assertEqual(adapter.workspace_link({}, 3012, override="10.0.0.2"), "http://10.0.0.2:3012/login")
+        self.assertEqual(adapter.workspace_link({"Host": "192.168.1.5:8123"}, None), "")
+        with patch.object(adapter.socket, "getaddrinfo") as dns:
+            for host in ("example.com", "127.0.0.1", "169.254.169.254", "ha.home@example.org"):
+                self.assertEqual(adapter.workspace_link({"Host": host}, 3012), "")
+            dns.assert_not_called()
+
+    def test_only_healthy_lan_link_gets_an_open_workspace_button(self):
+        url = "http://10.0.0.2:3012/login"
+        live = adapter.html_page("present", core_url=url).decode()
+        self.assertRegex(live, r'href="http://10.0.0.2:3012/login"[^>]+display:\s*inline-flex')
+        offline = adapter.html_page("present").decode()
+        self.assertRegex(offline, r'href=""[^>]+display:\s*none')
+        self.assertNotIn("my.home-assistant.io", live)
 
     def test_launcher_shows_real_versions_and_uses_shared_styles(self):
         self.assertEqual(adapter.version_labels(SOURCE, self.ha)[0], "—")
@@ -120,4 +135,4 @@ class AdapterTests(unittest.TestCase):
                 self.assertEqual(response.status, 200)
                 page = response.read().decode()
             self.assertIn("X Entities files installed", page)
-            self.assertIn("Open X Platform app details", page)
+            self.assertIn("Open Workspace Core", page)

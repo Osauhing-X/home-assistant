@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.1.1
+
+- Open Workspace Core directly at a private LAN IP and the actual mapped port.
+- Add an optional private LAN IP override and clarify when no direct link is available.
+
 ## 3.1.0
 
 - Run upstream Workspace Core inside X Platform with isolated storage and no Supervisor credential.
