@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.1.2
+
+- Remove the manual Workspace LAN IP setting; the launcher detects the address automatically.
+
 ## 3.1.1
 
 - Open Workspace Core directly at a private LAN IP and the actual mapped port.

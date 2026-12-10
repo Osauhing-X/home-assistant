@@ -12,7 +12,7 @@ from threading import Event, Thread
 from urllib.error import URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from adapter import DOMAIN, ThreadingHTTPServer, handler_for, prepare_components, read_options, workspace_link
+from adapter import DOMAIN, ThreadingHTTPServer, handler_for, prepare_components, workspace_link
 
 CORE_ROOT = Path("/srv/workspace")
 DATA = CORE_ROOT / "data"
@@ -137,13 +137,6 @@ def detect_startup(process, stop, ready, integration_available):
 def main():
     status, installed, available = prepare_components()
     stop, ready = Event(), Event()
-    try:
-        options = read_options(Path("/data/options.json"))
-        lan_host = options.get("workspace_lan_ip", "")
-        if not isinstance(lan_host, str):
-            lan_host = ""
-    except (OSError, ValueError, AttributeError):
-        lan_host = ""
     core = None
     try:
         core = start_core()
@@ -160,7 +153,7 @@ def main():
     def core_link(headers):
         if core is None or core.poll() is not None or not ready.is_set():
             return ""
-        return workspace_link(headers, mapped_core_port(), lan_host)
+        return workspace_link(headers, mapped_core_port())
 
     if core is not None:
         Thread(target=detect_startup, args=(core, stop, ready, installed != "—" and status not in {"disabled", "conflict", "error"}), daemon=True).start()

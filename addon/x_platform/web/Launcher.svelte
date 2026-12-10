@@ -38,7 +38,7 @@
         <button type="button" disabled>Open Workspace Core</button>
       {:else}
         <a class="_button" href={coreUrl} target="_blank" rel="noopener noreferrer" style:display={coreLinkDisplay}>Open Workspace Core</a>
-        <small style:display={coreHintDisplay}>When Core is running, check the mapped port and the optional Workspace LAN IP in <a href={settingsUrl} target="_blank" rel="noopener noreferrer">X Platform settings</a> if no local link is shown.</small>
+        <small style:display={coreHintDisplay}>Don't see the link? Open Home Assistant using its local IP address, then return to X Platform.</small>
       {/if}
     </div>
 

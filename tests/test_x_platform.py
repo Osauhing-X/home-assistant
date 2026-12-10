@@ -89,7 +89,7 @@ class AdapterTests(unittest.TestCase):
                              "http://10.0.0.2:3012/login")
         dns.assert_called_once()
         self.assertEqual(adapter.workspace_link({"Host": "192.168.1.5:8123"}, 4200), "http://192.168.1.5:4200/login")
-        self.assertEqual(adapter.workspace_link({}, 3012, override="10.0.0.2"), "http://10.0.0.2:3012/login")
+        self.assertEqual(adapter.workspace_link({}, 3012), "")
         self.assertEqual(adapter.workspace_link({"Host": "192.168.1.5:8123"}, None), "")
         with patch.object(adapter.socket, "getaddrinfo") as dns:
             for host in ("example.com", "127.0.0.1", "169.254.169.254", "ha.home@example.org"):
