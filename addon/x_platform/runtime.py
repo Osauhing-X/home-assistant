@@ -70,7 +70,7 @@ def start_core():
 
     return subprocess.Popen(
         ["/bin/busybox", "chroot", str(CORE_ROOT), "/sbin/su-exec", "node:node", "/bin/sh", "-ec",
-         "cd /app && exec /usr/local/bin/workspace-core node runtime/core-server.js"],
+         "cd /app && exec /usr/local/bin/workspace-core node --require /etc/x-platform-core-guard.cjs runtime/core-server.js"],
         cwd="/", env=core_environment(), stdin=subprocess.DEVNULL, start_new_session=True,
     )
 

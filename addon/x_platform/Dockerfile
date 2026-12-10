@@ -10,6 +10,7 @@ FROM ${CORE_IMAGE} AS core
 FROM python:3.13-alpine
 # Workspace receives its own root and app-specific storage, not HA's config.
 COPY --from=core / /srv/workspace/
+COPY core-guard.cjs /srv/workspace/etc/x-platform-core-guard.cjs
 COPY adapter.py runtime.py /opt/x-platform/
 COPY --from=ui /ui/dist/launcher.html /opt/x-platform/launcher.html
 COPY vendor/extaas_com /opt/x-platform/extaas_com
