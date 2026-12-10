@@ -25,24 +25,45 @@
   --oux-accent-ink: var(--oux-rainbow-ink,var(--oux-override-ink,#000));
 
   /* --- --- Värvi areng --- --- */
-  /* Lehe taust: html
-     theme light #FAFAFA / theme dark #000000 */
-  --oux-page: color-mix(in oklab, var(--same) 98.51%, var(--reverse));
-  /* Hüpikpaneelide taust: dialog, [popover]
-     theme light #CECECE / theme dark #0B0B0B */
-  --oux-panel-surface: color-mix(in oklab, var(--same) 85.04%, var(--reverse));
-  /* Vormiväljade taust: input, select, textarea
-     theme light #B5B5B5 / theme dark #1C1C1C */
-  --oux-field-surface: color-mix(in oklab, var(--same) 77.36%, var(--reverse));
-  /* Abitekst: small, samp
-     theme light #424242 / theme dark #868686 */
-  --oux-muted-text: color-mix(in oklab, var(--reverse) 62%, var(--same));
-  /* Lõigud: p
-     theme light #222222 / theme dark #AEAEAE */
-  --oux-paragraph-text: color-mix(in oklab, var(--reverse) 75%, var(--same));
-  /* Põhitekst, pealkirjad ja vormiväljade tekst
+  /* theme light #000000 / theme dark #FFFFFF */
+  --100: var(--reverse);
+  /* theme light #222222 / theme dark #AEAEAE */
+  --75: color-mix(in oklab, var(--reverse) 75%, var(--same));
+  /* theme light #424242 / theme dark #868686 */
+  --62: color-mix(in oklab, var(--reverse) 62%, var(--same));
+  /* theme light #B5B5B5 / theme dark #1C1C1C */
+  --23: color-mix(in oklab, var(--same) 77.36%, var(--reverse));
+  /* theme light #CECECE / theme dark #0B0B0B */
+  --15: color-mix(in oklab, var(--same) 85.04%, var(--reverse));
+  /* theme light #EEEEEE / theme dark #000000 */
+  --5: color-mix(in oklab, var(--same) 94.91%, var(--reverse));
+  /* theme light #FAFAFA / theme dark #000000 */
+  --2: color-mix(in oklab, var(--same) 98.51%, var(--reverse));
+  /* theme light #FFFFFF / theme dark #000000 */
+  --0: var(--same);
+
+  /* --- --- Paigutus --- --- */
+  /* Lehetaust: html, rakenduse põhivaade
+     theme light #FAFAFA / theme dark #1C1C1C */
+  --oux-html: light-dark(var(--2), var(--23));
+  /* Põhikaart, sisusektsioon, dialoog, hüpikpaneel
+     theme light #FFFFFF / theme dark #0B0B0B */
+  --oux-panel: light-dark(var(--0), var(--15));
+  /* Kaardi inforiba: olek, versioon, statistika, metaandmed
+     theme light #EEEEEE / theme dark #000000 */
+  --oux-box: light-dark(var(--5), var(--0));
+  /* Vormiväli: sisestus, otsing, valik, tekstiala
      theme light #000000 / theme dark #FFFFFF */
-  --oux-text: var(--reverse);
+  --oux-field: var(--100);
+  /* Päiseriba: thead, fikseeritud tabelipäis, tumeda taustaga summary (hele tekst)
+     theme light #222222 / theme dark #000000 */
+  --oux-header: light-dark(var(--75), var(--0));
+
+
+  /* --- --- Tekst ja ikoonid --- --- */
+  --oux-text: var(--100);
+  --oux-paragraph: var(--75);
+  --oux-muted: var(--62);
 
   /* --- --- Muu --- --- */
   color-scheme: light dark;
@@ -59,14 +80,14 @@
 }
 
 /* 2. HTML-i alus. Väike spetsiifilisus laseb vaadetel teha erandeid. */
-:where(html) { background: var(--oux-page); color: var(--oux-text); }
+:where(html) { background: var(--oux-html); color: var(--oux-text); }
 :where(body) { margin: 0; min-block-size: 100dvh; font-family: system-ui, sans-serif; }
 :where(h1,h2,h3,h4,h5,h6) {
   font-family: var(--oux-heading-font, system-ui), sans-serif;
   color: var(--oux-text);
 }
-:where(p) { color: var(--oux-paragraph-text); }
-:where(small,samp) { color: var(--oux-muted-text); }
+:where(p) { color: var(--oux-paragraph); }
+:where(small,samp) { color: var(--oux-muted); }
 :where(a) { color: inherit; text-underline-offset: .15em; }
 :where(img,video) { max-inline-size: 100%; block-size: auto; }
 :where([hidden]) { display: none !important; }
@@ -74,7 +95,7 @@
   max-inline-size: 100%;
   max-block-size: 100dvh;
   overflow: auto;
-  background: var(--oux-panel-surface);
+  background: var(--oux-panel);
   color: var(--oux-text);
 }
 
@@ -149,7 +170,8 @@
   [type="url"],[type="number"],[type="date"],[type="datetime-local"],[type="month"],
   [type="week"],[type="time"]
 )):not(:where([data-cvi-component] *)) {
-  background: var(--oux-field-surface); color: var(--oux-text);
+  background: var(--oux-field); color: var(--0);
+  &::placeholder { color: currentColor; opacity: .8; }
   border: 1px solid var(--oux-text); padding: 0 8px; max-inline-size: 100%;
   &:is(textarea) { max-block-size: none; resize: vertical; padding: 6px 8px; }
 }
