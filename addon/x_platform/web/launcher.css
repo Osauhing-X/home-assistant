@@ -1,4 +1,5 @@
 /* Osaühing X · 17396663 · X Platformi paigutus. Üldstiil on jagatud CVI-s. */
+body { background: var(--oux-page); }
 .platform {
   --platform-line: color-mix(in oklab, var(--reverse) 15%, var(--same));
   --platform-inset: clamp(1rem, 3vw, 1.65rem);
@@ -11,7 +12,7 @@
 .platform-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--oux-space); }
 .platform-heading h1 { font-size:clamp(2rem, 5vw, 3rem); }
 .platform-heading small { font-size:.75rem; letter-spacing:.08em; }
-.platform-card { min-inline-size:0; border:1px solid var(--platform-line); border-radius:5px; background:var(--same); }
+.platform-card { min-inline-size:0; border:1px solid var(--platform-line); border-radius:5px; background:light-dark(color-mix(in oklab,#fff 97%,#000),var(--oux-field-surface)); }
 .platform-card-body { display:grid; justify-items:start; gap:calc(var(--oux-space) * 2); padding:var(--platform-inset); }
 .platform-card-body > .flex { inline-size:100%; align-items:center; }
 .platform a._button { max-inline-size:100%; white-space:normal; text-align:center; }

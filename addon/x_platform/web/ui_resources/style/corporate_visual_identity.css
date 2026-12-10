@@ -17,24 +17,31 @@
      --oux-override-ink juurelemendil. Vikerkaar ei kirjuta eelistust üle. */
   /* Vikerkaar → kasutaja värv → brändikuld */
   --oux-accent: var(--oux-rainbow-color,var(--oux-override-color,var(--oux-brand)));
-  /* Aktsenttausta tekst ja ikoonid */
-  --oux-accent-ink: var(--oux-rainbow-ink,var(--oux-override-ink,#000));
 
   --same: light-dark(#fff, #000);
   --reverse: light-dark(#000, #fff);
 
+  /* Aktsenttausta tekst ja ikoonid */
+  --oux-accent-ink: var(--oux-rainbow-ink,var(--oux-override-ink,#000));
+
   /* --- --- Värvi areng --- --- */
-  /* Lehe taust: html */
+  /* Lehe taust: html
+     theme light #FAFAFA / theme dark #000000 */
   --oux-page: color-mix(in oklab, var(--same) 98.51%, var(--reverse));
-  /* Hüpikpaneelide taust: dialog, [popover] */
+  /* Hüpikpaneelide taust: dialog, [popover]
+     theme light #CECECE / theme dark #0B0B0B */
   --oux-panel-surface: color-mix(in oklab, var(--same) 85.04%, var(--reverse));
-  /* Vormiväljade taust: input, select, textarea */
+  /* Vormiväljade taust: input, select, textarea
+     theme light #B5B5B5 / theme dark #1C1C1C */
   --oux-field-surface: color-mix(in oklab, var(--same) 77.36%, var(--reverse));
-  /* Abitekst: small, samp */
+  /* Abitekst: small, samp
+     theme light #424242 / theme dark #868686 */
   --oux-muted-text: color-mix(in oklab, var(--reverse) 62%, var(--same));
-  /* Lõigud: p */
+  /* Lõigud: p
+     theme light #222222 / theme dark #AEAEAE */
   --oux-paragraph-text: color-mix(in oklab, var(--reverse) 75%, var(--same));
-  /* Põhitekst, pealkirjad ja vormiväljade tekst */
+  /* Põhitekst, pealkirjad ja vormiväljade tekst
+     theme light #000000 / theme dark #FFFFFF */
   --oux-text: var(--reverse);
 
   /* --- --- Muu --- --- */
