@@ -1,0 +1,260 @@
+/*
+ * Osaühing X · 17396663 · Ligipääsetavuse alus ja kasutaja eelistused
+ * Koostatud: 09.12.2026
+ * Uuendatud: 09.12.2026
+ * Laadi pärast CVI-d. JS seab html data-a11y-* ja data-preference-* atribuudid.
+ * Sidebar’i eelistuste sisu haakub atribuudiga data-accessibility-preferences.
+ * WCAG 2.2 AA on eesmärk: märgistus, klaviatuur, vead, reflow ja
+ * ekraanilugeja kasutus tuleb kontrollida ka iga toote tegelikus vaates.
+ */
+
+/* Alusstiilid rakenduvad ka JavaScriptita. */
+:where(a[href],button,input:not([type="hidden"]),select,textarea,summary,[contenteditable="true"],[tabindex]):focus-visible {
+  outline: 2px solid CanvasText; outline-offset: 2px;
+  box-shadow: 0 0 0 2px Canvas;
+  scroll-margin: 1rem;
+}
+:where(p,li,dt,dd,blockquote,code,td,th) { overflow-wrap: anywhere; }
+:where(pre) { max-inline-size: 100%; overflow-x: auto; }
+:where([aria-invalid="true"]) { outline: 2px dashed Mark; outline-offset: 2px; }
+:where([hidden]) { display: none !important; }
+
+/* Text settings override explicit component typography in both content surfaces.
+   The sidebar rail, resize grip, and switch geometry remain independent. */
+html[data-a11y-text] {
+  --oux-control-font-size: .75rem;
+  --oux-scaled-icon: 22.5px;
+  --oux-scaled-chevron: 15px;
+  &[data-a11y-text="large"] { font-size: 109.375% !important; }
+  &[data-a11y-text="extra"] {
+    font-size: 131.25% !important;
+    --oux-scaled-icon: 27px;
+    --oux-scaled-chevron: 18px;
+  }
+  /* Suurenda kasutajaliidese ikoone, mitte SVG-jooniseid või taustapilte. */
+  :is(.sidebar,main) :is(button,a,.symbol,.row-symbol,.kicker) svg[aria-hidden="true"] {
+    inline-size: var(--oux-scaled-icon) !important;
+    block-size: var(--oux-scaled-icon) !important;
+    flex-shrink: 0;
+  }
+  .sidebar .nav-item { grid-template-columns: var(--oux-scaled-icon) minmax(0,1fr) var(--oux-scaled-chevron); }
+  .sidebar .nav-item svg.chevron[aria-hidden="true"] {
+    inline-size: var(--oux-scaled-chevron) !important;
+    block-size: var(--oux-scaled-chevron) !important;
+  }
+  main :is(.metric .symbol,.row-symbol) {
+    min-inline-size: calc(var(--oux-scaled-icon) + 4px);
+    min-block-size: calc(var(--oux-scaled-icon) + 4px);
+    flex-shrink: 0;
+  }
+  :is(body,p,li,dt,dd,label,a,blockquote,code):not(.rail-button) {
+    font-size: max(.83rem, 1em) !important;
+  }
+  :is(small,summary,legend,time,.kicker,.status,.data-list strong,.metric span,.nav-item strong,.utility-intro,.utility-status,.mode-info p) {
+    font-size: max(.75rem, 1em) !important;
+  }
+  :is(h2,h3,h4,h5,h6,.sidebar-head .brand) { font-size: max(1.08rem,1em) !important; }
+  :is(h1,main .story-head h1) { font-size: clamp(2.07rem,5vw,3.35rem) !important; }
+  :is(.story-head,.card-header,.shortcut-actions) { flex-wrap: wrap; }
+  :is(.sidebar-head .brand,.status,.data-list time,.shortcut-btn) {
+    overflow-wrap: anywhere; white-space: normal;
+  }
+}
+html[data-a11y-line] {
+  :is(body,main,aside,nav,p,li,label,small,strong,dt,dd,summary,legend,input,select,textarea,button,a,time,h1,h2,h3,h4,h5,h6,blockquote,.description,.utility-intro) {
+    line-height: 1.75 !important;
+  }
+}
+html:is([data-a11y-text],[data-a11y-line])
+  :is(button,input:not([type="checkbox"],[type="radio"],[type="range"],[type="color"]),select,textarea,[role="button"]):not([data-a11y-fixed-geometry],.rail-button,.sidebar-grip) {
+  block-size: auto !important;
+  max-block-size: none !important;
+}
+html[data-a11y-text] :is(button,select,textarea,input:not([type="checkbox"],[type="radio"],[type="range"],[type="color"])):not([data-a11y-fixed-geometry],.rail-button,.sidebar-grip) {
+  font-size: .75rem !important;
+  min-block-size: 2rem !important;
+}
+html[data-a11y-focus] :is(a,button,input,textarea,select,summary,[tabindex]):focus-visible {
+  outline: 3px solid CanvasText !important;
+  outline-offset: 3px !important;
+  box-shadow: 0 0 0 3px Canvas !important;
+}
+html[data-a11y-spacing] :is(body,h1,h2,h3,h4,h5,h6,p,li,label,input,select,textarea,button) {
+  line-height: 1.6 !important; letter-spacing: .12em !important; word-spacing: .16em !important;
+}
+html[data-a11y-spacing] p { margin-block-end: 2em !important; }
+html[data-a11y-spacing] :is(button,input:not([type="checkbox"],[type="radio"],[type="range"]),select,textarea,[role="button"]):not([data-a11y-fixed-geometry]) {
+  block-size: auto !important; max-block-size: none !important;
+}
+html[data-a11y-links] a[href] { text-decoration: underline !important; text-decoration-thickness: .14em !important; }
+html[data-a11y-links] a[href] { text-decoration: underline !important; text-decoration-thickness: .14em !important; }
+html[data-a11y-targets] {
+  --oux-rail-hit-size: 48px;
+  --oux-rail-hit-inset: max(0px, calc((var(--oux-rail-hit-size) - var(--nav-size, 40px)) / 2));
+  :is(button,select,summary,[role="button"],[role="tab"]):not([hidden],[data-a11y-fixed-geometry],.rail-button,.sidebar-grip) {
+    min-inline-size: 44px !important; min-block-size: 44px !important; max-block-size: none !important;
+  }
+  .layout[data-stop-at-nav="true"] { --nav-rail: max(var(--nav-size), var(--oux-rail-hit-size)); }
+  .sidebar .sidebar-rail {
+    padding-inline: var(--oux-rail-hit-inset);
+  }
+  .sidebar-rail .rail-button {
+    position: relative;
+    isolation: isolate;
+    margin-block: var(--oux-rail-hit-inset);
+    /* Hoveri ja aktiivse oleku pind täidab laiendatud vajutusala. */
+    &::after {
+      content: "";
+      position: absolute;
+      inset: calc(-1 * var(--oux-rail-hit-inset));
+      z-index: -1;
+      background: inherit;
+      pointer-events: auto;
+    }
+    &[aria-selected="true"] {
+      box-shadow: none;
+      &::after { box-shadow: inset 2px 0 currentColor; }
+    }
+  }
+  @media (forced-colors: active) {
+    .sidebar-rail .rail-button[aria-selected="true"] {
+      border-inline-start: 0;
+      &::after { box-shadow: none; border-inline-start: 2px solid Highlight; }
+    }
+  }
+  /* Kasvatame Type 2 lülitit 1,25 korda, säilitades 40:24 kuvasuhte. */
+  --oux-large-switch-width: 50px;
+  --oux-large-switch-height: 30px;
+  input[type="checkbox"][role="switch"] {
+    inline-size: var(--oux-large-switch-width) !important;
+    min-inline-size: var(--oux-large-switch-width) !important;
+    max-inline-size: var(--oux-large-switch-width) !important;
+    block-size: var(--oux-large-switch-height) !important;
+    min-block-size: var(--oux-large-switch-height) !important;
+    max-block-size: var(--oux-large-switch-height) !important;
+    &::before {
+      inline-size: 18.75px !important;
+      block-size: 18.75px !important;
+      inset-inline: 3.75px auto !important;
+    }
+    &:checked::before { inset-inline: auto 3.75px !important; }
+  }
+  /* Terve sildirea saab jätkuvalt vajutada. */
+  label:has(> input[type="checkbox"][role="switch"]) {
+    min-block-size: 48px;
+    box-sizing: border-box;
+  }
+  .sidebar-setting .sidebar-check:has(> input[role="switch"]),
+  [data-accessibility-preferences] label[data-preference-control-row]:has(> input[role="switch"]) {
+    grid-template-columns: minmax(0,1fr) var(--oux-large-switch-width);
+  }
+}
+html[data-a11y-contrast] :is(body,header,footer,main,aside,nav,section,article,dialog,button,input,textarea,select,[role="button"]) {
+  background: Canvas !important; color: CanvasText !important;
+}
+html[data-a11y-contrast] :is(h1,h2,h3,h4,h5,h6,p,label,small,strong) { color: CanvasText !important; }
+html[data-a11y-contrast] a[href] { color: LinkText !important; text-decoration: underline !important; }
+html[data-a11y-contrast] :is(button,input,textarea,select,[role="button"]) { border: 2px solid CanvasText !important; }
+html[data-a11y-contrast] :is(a,button,input,textarea,select,summary,[tabindex]):focus-visible { outline: 3px solid Highlight !important; outline-offset: 2px; }
+html[data-a11y-motion] *,html[data-a11y-motion] *::before,html[data-a11y-motion] *::after {
+  scroll-behavior: auto !important; animation-duration: .01ms !important;
+  animation-iteration-count: 1 !important; transition-duration: .01ms !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,*::before,*::after {
+    scroll-behavior: auto !important; animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important; transition-duration: .01ms !important;
+  }
+}
+@media (forced-colors: active) {
+  :where(a,button,input,select,textarea,summary,[tabindex]):focus-visible { outline: 3px solid Highlight; box-shadow: none; }
+}
+
+/* Samad servast servani eraldusjooned ja summary mõõdud nagu Settings-sakis. */
+[data-accessibility-preferences] {
+  --oux-preferences-divider: color-mix(in srgb, CanvasText 18%, Canvas);
+  [data-accessibility-panel] {
+    min-inline-size: 0;
+    padding: 12px;
+    &:not(:last-child) { border-block-end: 1px solid var(--oux-preferences-divider); }
+    > summary { cursor: pointer; font-size: 12px; font-weight: 690; }
+  }
+  [data-accessibility-body] { display: grid; gap: .55rem; padding-block-start: 12px; }
+  fieldset {
+    display: grid; gap: .45rem; min-inline-size: 0;
+    margin: 0; padding: 0; border: 0;
+  }
+  label {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: .35rem .75rem; min-block-size: 2rem;
+  }
+  label > span { flex: 1 1 10ch; }
+  label select { max-inline-size: 100%; }
+  label[data-preference-control-row] {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) 40px;
+    align-items: start;
+    gap: 8px;
+    padding: 7px 0 2px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  [data-preference-control-row] > span {
+    display: block;
+    grid-column: 1;
+    grid-row: 1;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  [data-preference-control-row] strong {
+    display: block;
+    color: CanvasText;
+    font-weight: 650;
+  }
+  [data-preference-control-row] small {
+    color: #bdb7aa;
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.45;
+  }
+  [data-preference-control-row] > input {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    margin: 0;
+    flex: none;
+  }
+  :is(button,select) { font: var(--oux-control-font, 650 12px/1 system-ui,sans-serif); }
+  button { justify-self: start; max-inline-size: 100%; }
+  p { margin: 0; line-height: 1.45; }
+  small { display: block; color: #c5c0b4; font-size: 11px; line-height: 1.45; }
+  [data-shortcut-descriptions] {
+    display: grid; gap: 4px; padding-block: 2px 3px;
+    strong { color: #ece8dd; }
+  }
+  button[data-preference-reset] {
+    background: light-dark(var(--oux-ink,#0b0b0b),var(--oux-white,#fff));
+    color: light-dark(var(--oux-white,#fff),var(--oux-ink,#0b0b0b));
+    &:disabled {
+      background: color-mix(in srgb, CanvasText 14%, Canvas);
+      color: color-mix(in srgb, CanvasText 70%, Canvas);
+      opacity: 1;
+    }
+  }
+  p[role="status"]:empty { position: absolute; clip-path: inset(50%); }
+  [data-preferences-note] {
+    margin: 12px 12px 0;
+    padding: 8px 9px;
+    border-radius: 6px;
+    background: color-mix(in srgb, CanvasText 7%, Canvas);
+    font-size: 11px;
+    overflow-wrap: anywhere;
+  }
+}
+@media (forced-colors: active) {
+  [data-accessibility-preferences] {
+    --oux-preferences-divider: CanvasText;
+    small, [data-shortcut-descriptions] strong, [data-preference-control-row] small { color: CanvasText; }
+    button[data-preference-reset]:disabled { color: GrayText; }
+  }
+}

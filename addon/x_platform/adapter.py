@@ -15,10 +15,24 @@ from urllib.parse import urlencode, urlsplit
 DOMAIN = "extaas_com"
 REPOSITORY = "https://github.com/Osauhing-X/home-assistant"
 REPOSITORY_ID = hashlib.sha1(REPOSITORY.lower().encode(), usedforsecurity=False).hexdigest()[:8]
-WORKSPACE_URL = "https://my.home-assistant.io/redirect/supervisor_app/?" + urlencode({
-    "app": f"{REPOSITORY_ID}_workspace_core",
-    "repository_url": REPOSITORY,
-})
+def app_store_url(slug):
+    return "https://my.home-assistant.io/redirect/supervisor_app/?" + urlencode({
+        "app": f"{REPOSITORY_ID}_{slug}",
+        "repository_url": REPOSITORY,
+    })
+
+
+WORKSPACE_URL = app_store_url("workspace_core")
+SETTINGS_URL = app_store_url("x_platform")
+STATES = {
+    "installed": "Restart Home Assistant",
+    "staged": "Update ready",
+    "updated": "Restart Home Assistant",
+    "present": "Up to date",
+    "disabled": "Install disabled",
+    "conflict": "Needs review",
+    "error": "Check app log",
+}
 INGRESS_GATEWAY = "172.30.32.2"
 MESSAGES = {
     "installed": "X Entities files installed. Restart Home Assistant, then add Workspace Entities under Devices & services if it is not already configured.",
@@ -132,24 +146,41 @@ def install_component(source, ha_config, enabled=True, lock_path=None, *, apply_
         return "staged"
 
 
-def html_page(status):
-    return f"""<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>X Platform</title>
-<style>
-:root{{color-scheme:light dark;font:100%/1.55 system-ui}}body{{margin:0}}main{{max-width:45rem;margin:auto;padding:clamp(1rem,5vw,3rem)}}h1{{line-height:1.15}}section{{border-top:1px solid;padding-block:1.25rem}}a{{color:LinkText}}a:focus-visible{{outline:2px solid currentColor;outline-offset:4px}}.action{{display:inline-flex;align-items:center;min-height:44px;padding-inline:.85rem;border:1px solid;border-radius:.35rem}}p{{max-width:65ch}}
-</style>
-<main><header><h1>X Platform</h1><p>Home Assistant adapter for Osaühing X.</p></header>
-<section aria-labelledby="entities"><h2 id="entities">X Entities</h2><p>{escape(MESSAGES[status])}</p></section>
-<section aria-labelledby="workspace"><h2 id="workspace">Workspace Core</h2>
-<p>Optional. Install Workspace as a separate app. It has its own data and administrator sign-in.</p>
-<p><a class="action" href="{escape(WORKSPACE_URL)}" target="_blank" rel="noopener noreferrer">Open Workspace Core in Home Assistant</a></p>
-<p>If the link does not open your instance, go to <strong>Settings → Apps → App store</strong> in Home Assistant and select <strong>Workspace Core</strong> under Osaühing X.</p></section></main>
-</html>""".encode()
+def version_label(directory):
+    try:
+        return ".".join(map(str, component_version(directory)))
+    except (OSError, ValueError):
+        return "—"
 
 
-def handler_for(status):
-    page = html_page(status)
+def version_labels(source, config):
+    parent = config / "custom_components"
+    installed = "—" if config.is_symlink() or parent.is_symlink() else version_label(parent / DOMAIN)
+    return installed, version_label(source)
+
+
+def html_page(status, installed="—", available="—"):
+    app = Path(__file__).parent
+    template = app / "launcher.html"
+    if not template.is_file():
+        template = app / "web/dist/launcher.html"
+    values = {
+        "STATUS": MESSAGES[status],
+        "STATE": STATES[status],
+        "INSTALLED": installed,
+        "AVAILABLE": available,
+        "WORKSPACE_URL": WORKSPACE_URL,
+        "SETTINGS_URL": SETTINGS_URL,
+    }
+    return re.sub(
+        r"__X_PLATFORM_([A-Z_]+)__",
+        lambda match: escape(values[match[1]]),
+        template.read_text(),
+    ).encode()
+
+
+def handler_for(status, installed="—", available="—"):
+    page = html_page(status, installed, available)
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -183,7 +214,8 @@ def main():
         print(f"X Entities installation failed: {error}")
         status = "error"
     print(MESSAGES[status])
-    with ThreadingHTTPServer(("0.0.0.0", 8099), handler_for(status)) as server:
+    versions = version_labels(Path(__file__).with_name(DOMAIN), Path("/homeassistant"))
+    with ThreadingHTTPServer(("0.0.0.0", 8099), handler_for(status, *versions)) as server:
         server.serve_forever()
 
 

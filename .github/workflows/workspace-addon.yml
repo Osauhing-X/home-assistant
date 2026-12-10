@@ -24,6 +24,8 @@ jobs:
         with:
           python-version: '3.14'
       - run: node --test tests/package.test.mjs
+      - run: npm ci --ignore-scripts --no-audit --no-fund && npm run build
+        working-directory: addon/x_platform/web
       - run: python -m unittest discover -s tests -p 'test_*.py'
       - uses: docker/setup-qemu-action@v3
         if: matrix.arch == 'arm64'

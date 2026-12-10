@@ -15,3 +15,11 @@ The adapter needs write access to Home Assistant's configuration directory for t
 Each X Platform release includes a verified snapshot of the native integration from this repository. When X Platform starts it compares the bundled and installed versions. A newer bundled version is copied into `custom_components/extaas_com/new_version` without changing the running integration. Equal and older versions are not installed.
 
 To confirm updates, enable **Apply X Entities updates** in X Platform configuration and restart X Platform. It backs up the old files in its own `/data/x-entities-backups` before applying the newer version. Restart Home Assistant itself afterwards. Leave the option on if you want future newer versions applied on X Platform startup, or turn it off to keep them staged. The retired manager's old update API is not used.
+
+## UI resources and Data bridge
+
+The launcher uses the shared `corporate_visual_identity.css` and `accessibility.css` from the Osaühing X public repository. Both are copied unchanged under `web/ui_resources/style` and embedded at build time, so the ingress page does not load external assets.
+
+The launcher shows the installed and bundled X Entities versions. **Manage X Entities** opens this app's Home Assistant page; changes to the update option still require restarting X Platform, then restarting Home Assistant to load the updated integration.
+
+The Data bridge section explains the planned Workspace Connect setup. It does not expose a Home Assistant API, discover services, pair devices or accept credentials in this release.

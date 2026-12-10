@@ -89,6 +89,21 @@ class AdapterTests(unittest.TestCase):
             "repository_url": [adapter.REPOSITORY],
         })
 
+    def test_launcher_shows_real_versions_and_uses_shared_styles(self):
+        self.assertEqual(adapter.version_labels(SOURCE, self.ha)[0], "—")
+        self.assertEqual(adapter.install_component(SOURCE, self.ha), "installed")
+        installed, available = adapter.version_labels(SOURCE, self.ha)
+        self.assertEqual(installed, available)
+        page = adapter.html_page("staged", installed, available).decode()
+        self.assertIn("Update ready", page)
+        self.assertIn(installed, page)
+        self.assertIn('data-source="corporate_visual_identity.css"', page)
+        self.assertIn('data-source="accessibility.css"', page)
+        self.assertIn('class="_button"', page)
+        self.assertNotIn('class="oux-button', page)
+        self.assertNotIn("__X_PLATFORM_", page)
+        self.assertIn("does not establish a data connection", page)
+
     def test_launcher_is_ingress_only(self):
         server = adapter.ThreadingHTTPServer(("127.0.0.1", 0), adapter.handler_for("installed"))
         worker = threading.Thread(target=server.serve_forever)

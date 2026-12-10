@@ -1,0 +1,346 @@
+@layer oux-cvi {
+/*
+ * Osaühing X · 17396663 · Corporate Visual Identity
+ * Koostatud: 04.11.2026
+ * Uuendatud: 10.12.2026
+ * Ühine alus: oux.ee, iseteenindus.oux.ee ja Workspace.
+ * Impordi see ühise stiilina rakenduse põhiraamis või kompileeri CSS-iks.
+ * Ära lae vana üldist nupustiili samal ajal uue CVI peale.
+ * Lehe paigutus ja erandvärvid
+ * kuuluvad komponendi või konkreetse vaate faili.
+ */
+
+:root {
+  /* --- --- Värv --- --- */
+  --oux-brand: #da3;
+  /* Rakendus määrab --oux-override-color ja soovi korral selle tekstivärvi
+     --oux-override-ink juurelemendil. Vikerkaar ei kirjuta eelistust üle. */
+  /* Vikerkaar → kasutaja värv → brändikuld */
+  --oux-accent: var(--oux-rainbow-color,var(--oux-override-color,var(--oux-brand)));
+  /* Aktsenttausta tekst ja ikoonid */
+  --oux-accent-ink: var(--oux-rainbow-ink,var(--oux-override-ink,#000));
+
+  --same: light-dark(#fff, #000);
+  --reverse: light-dark(#000, #fff);
+
+  /* --- --- Värvi areng --- --- */
+  /* Lehe taust: html */
+  --oux-page: color-mix(in oklab, var(--same) 98.51%, var(--reverse));
+  /* Hüpikpaneelide taust: dialog, [popover] */
+  --oux-panel-surface: color-mix(in oklab, var(--same) 85.04%, var(--reverse));
+  /* Vormiväljade taust: input, select, textarea */
+  --oux-field-surface: color-mix(in oklab, var(--same) 77.36%, var(--reverse));
+  /* Abitekst: small, samp */
+  --oux-muted-text: color-mix(in oklab, var(--reverse) 62%, var(--same));
+  /* Lõigud: p */
+  --oux-paragraph-text: color-mix(in oklab, var(--reverse) 75%, var(--same));
+  /* Põhitekst, pealkirjad ja vormiväljade tekst */
+  --oux-text: var(--reverse);
+
+  /* --- --- Muu --- --- */
+  color-scheme: light dark;
+  /* Nupu ja sisendvälja kõrgus */
+  --oux-control-height: 30px;
+  /* Vormi font */
+  --oux-control-font: 650 var(--oux-control-font-size,12px)/1 system-ui,sans-serif;
+  /* Nurga ümardus */
+  --oux-control-radius: 6px;
+  /* Nupu SVG mõõt */
+  --oux-icon-size: 18px;
+  /* Vaheühik */
+  --oux-space: 7px;
+}
+
+/* 2. HTML-i alus. Väike spetsiifilisus laseb vaadetel teha erandeid. */
+:where(html) { background: var(--oux-page); color: var(--oux-text); }
+:where(body) { margin: 0; min-block-size: 100dvh; font-family: system-ui, sans-serif; }
+:where(h1,h2,h3,h4,h5,h6) {
+  font-family: var(--oux-heading-font, system-ui), sans-serif;
+  color: var(--oux-text);
+}
+:where(p) { color: var(--oux-paragraph-text); }
+:where(small,samp) { color: var(--oux-muted-text); }
+:where(a) { color: inherit; text-underline-offset: .15em; }
+:where(img,video) { max-inline-size: 100%; block-size: auto; }
+:where([hidden]) { display: none !important; }
+:where(dialog,[popover]) {
+  max-inline-size: 100%;
+  max-block-size: 100dvh;
+  overflow: auto;
+  background: var(--oux-panel-surface);
+  color: var(--oux-text);
+}
+
+/* 3. Vormid ja nupud. Natiivne button saab stiili ilma klassita.
+   Lingile vali a._button ainult siis, kui see peab välja nägema nupuna.
+   _black, _white, _outline ja _color on elemendi variandid, mitte wrapperid.
+   data-cvi-component jätab komponendi kohalikud natiivsed väljad rahule. */
+:where(button,a[href]._button,select,textarea,input:not([type]),input:is(
+  [type="text"],[type="search"],[type="email"],[type="password"],[type="tel"],
+  [type="url"],[type="number"],[type="date"],[type="datetime-local"],[type="month"],
+  [type="week"],[type="time"],[type="button"],[type="submit"],[type="reset"]
+)):not(:where([data-cvi-component] *)) {
+  box-sizing: border-box;
+  font: var(--oux-control-font);
+  border-radius: var(--oux-control-radius);
+  min-block-size: var(--oux-control-height);
+  &:not(textarea) {
+    block-size: var(--oux-control-height);
+    max-block-size: var(--oux-control-height);
+  }
+}
+
+:where(button,a[href]._button,input:is([type="button"],[type="submit"],[type="reset"])):not(:where([data-cvi-component] *)) {
+  --oux-button-fill: var(--oux-color,var(--reverse));
+  appearance: none;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-inline-size: var(--oux-control-height);
+  padding: 0 10px;
+  border: 1px solid var(--oux-button-border,transparent);
+  background: var(--oux-button-fill);
+  color: var(--oux-color-ink,var(--same));
+  text-decoration: none; cursor: pointer;
+  white-space: nowrap;
+  &:hover:not(:disabled,[aria-disabled="true"]) {
+    background: var(--oux-button-hover-fill,var(--oux-button-fill));
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+  /* :active annab tagasisidet ainult vajutuse ajal.
+     Lülitusnupu püsiv olek: <button aria-pressed="true">…</button>.
+     Valitud vahekaart: <button role="tab" aria-selected="true">…</button>.
+     Olekut muudab rakendus. Vahekaardi näide on viide, mitte siin lisatud CSS-reegel. */
+  &:active:not(:disabled,[aria-disabled="true"]),
+  &:is([aria-pressed="true"],[aria-current="page"]) {
+    border-color: currentColor;
+    box-shadow: inset 0 0 0 1px currentColor;
+    text-decoration: underline;
+    text-underline-offset: .2em;
+  }
+  &:is(:disabled,[aria-disabled="true"]) { opacity: .55; cursor: not-allowed; }
+  &._1 { inline-size: var(--oux-control-height); padding-inline: 0; }
+  &._black {
+    --oux-color: #000;
+    --oux-color-ink: #fff;
+  }
+  &._white {
+    --oux-color: #fff;
+    --oux-color-ink: #000;
+  }
+  &._color {
+    --oux-color: var(--oux-tone,var(--oux-accent));
+    --oux-color-ink: var(--oux-tone-ink,var(--oux-accent-ink));
+  }
+  &._outline {
+    --oux-color: transparent;
+    --oux-color-ink: var(--oux-text);
+    --oux-button-border: currentColor;
+  }
+  & > svg { inline-size: var(--oux-icon-size); block-size: var(--oux-icon-size); flex: none; }
+}
+:where(select,textarea,input:not([type]),input:is(
+  [type="text"],[type="search"],[type="email"],[type="password"],[type="tel"],
+  [type="url"],[type="number"],[type="date"],[type="datetime-local"],[type="month"],
+  [type="week"],[type="time"]
+)):not(:where([data-cvi-component] *)) {
+  background: var(--oux-field-surface); color: var(--oux-text);
+  border: 1px solid var(--oux-text); padding: 0 8px; max-inline-size: 100%;
+  &:is(textarea) { max-block-size: none; resize: vertical; padding: 6px 8px; }
+}
+:where(input[type="radio"],input[type="range"]) { accent-color: var(--oux-text); }
+:where(input[type="file"],input[type="color"],input[type="range"]) {
+  max-inline-size: 100%; font: var(--oux-control-font);
+}
+:where(button,input,select,textarea,a[href],summary):focus-visible {
+  outline: 2px solid currentColor; outline-offset: 3px;
+}
+
+/* Värvivalija: 1:1 värviproov, natiivne valikuaken ja eraldi fookuserõngas. */
+input[type="color"] {
+  --oux-color-picker-size: calc(var(--oux-control-height) - 2px);
+  appearance: none;
+  box-sizing: border-box;
+  block-size: var(--oux-color-picker-size);
+  inline-size: var(--oux-color-picker-size);
+  aspect-ratio: 1;
+  flex: none;
+  padding: 0;
+  background: #000;
+  border: 3px solid #000;
+  border-radius: 2px;
+  outline: 1px solid var(--oux-text);
+
+  &::-webkit-color-swatch-wrapper { padding: 0; }
+  &::-webkit-color-swatch { border: 0; border-radius: 0; }
+  &::-moz-color-swatch { border: 0; border-radius: 0; }
+  &:focus-visible { outline: 2px solid var(--oux-text); outline-offset: 3px; }
+  &:disabled { opacity: .55; cursor: not-allowed; }
+}
+
+
+/* 4. Builder: sama värv, eri roll vastavalt elemendile.
+   .oux-color üksi kasutab aktsenti. Kohalik variant võib määrata
+   --oux-tone ja --oux-tone-ink. Need kaks päranduvad ka konteinerist.
+   Nt <div class="oux-color"><span>Tekst</span><button>Nupp</button></div>.
+   Tekst saab tooni, nupp ja <mark> saavad selle taustaks.
+   Vali teksti toon ümbritseva pinna, nupu sisu toon nupu tausta järgi. */
+.oux-color {
+  --oux-color: var(--oux-tone,var(--oux-accent));
+  --oux-color-ink: var(--oux-tone-ink,var(--oux-accent-ink));
+}
+.oux-color {
+  &:is(span,p,a,strong,small,h1,h2,h3,h4,h5,h6):not(a._button),
+  :where(span,p,a,strong,small,h1,h2,h3,h4,h5,h6):not(:where(button *,a._button,a._button *,mark *)) {
+    color: var(--oux-color);
+  }
+}
+:where(mark) {
+  background: var(--oux-color,var(--oux-accent));
+  color: var(--oux-color-ink,var(--oux-accent-ink));
+}
+
+:where(.dark,[data-oux-surface="dark"]) { color-scheme: dark; }
+:where(.light,[data-oux-surface="light"]) { color-scheme: light; }
+.oux-stack { display: grid; align-content: start; gap: var(--oux-space); }
+.oux-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--oux-space); }
+.oux-center { display: grid; place-items: center; }
+
+@property --oux-rainbow-frame { syntax: "<color>"; inherits: true; initial-value: #ddaa33; }
+.oux-rainbow { background-color: var(--oux-rainbow-frame); }
+.oux-rainbow,.rainbow { animation: oux-rainbow 8s steps(24,end) infinite; }
+@keyframes oux-rainbow {
+  0%,100% { --oux-rainbow-frame: var(--oux-brand); }
+  20% { --oux-rainbow-frame: #45fe57; }
+  40% { --oux-rainbow-frame: #00fffb; }
+  60% { --oux-rainbow-frame: #6eadff; }
+  80% { --oux-rainbow-frame: #ff6ecf; }
+}
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  .oux-rainbow,.rainbow { animation: none; }
+}
+
+/* 5. Olemasolevate projektide väikesed paigutusabilised. */
+.grid {
+  display: grid;
+  grid-auto-rows: min-content;
+  &._start { justify-items: start; }
+  &._auto-rows { grid-auto-rows: auto; }
+  @media (min-width: 800px) {
+    &._fr-max { grid-template-columns: minmax(0,1fr) max-content; }
+    &._max-fr { grid-template-columns: max-content minmax(0,1fr); }
+  }
+}
+.flex {
+  display: flex;
+  &._wrap { flex-wrap: wrap; }
+  &._reverse { flex-direction: row-reverse; }
+  &._right { justify-content: flex-end; }
+  &._down { flex-direction: column; }
+  &._space { justify-content: space-between; }
+  &._bottom { align-items: flex-end; }
+  &._left { justify-content: flex-start; }
+}
+:is(.flex,.grid)._center { align-items: center; justify-content: center; align-content: center; }
+:is(.flex,.grid)._center_x { justify-content: center; }
+:is(.flex,.grid)._center_y { align-items: center; align-content: center; }
+.gap {
+  gap: var(--oux-space);
+
+  &._2 { gap: calc(var(--oux-space) * 2); }
+  &._3 { gap: calc(var(--oux-space) * 3); }
+  &._5 { gap: calc(var(--oux-space) * 5); }
+  &._10 { gap: calc(var(--oux-space) * 10); }
+}
+.full_width { inline-size: 100%; }
+.nowrap { white-space: nowrap; }
+.hide { display: none !important; }
+
+/* 6. Kaks valikukasti: natiivne ruut ja selgesõnaliselt valitud lüliti.
+   Mõlemad jäävad klaviatuuri, sildi ja vormi jaoks päris checkbox'ideks.
+   Lüliti punane ja roheline on fikseeritud olekuvärvid, mitte brändipalett. */
+:where(input[type="checkbox"]:not([role="switch"])) {
+  box-sizing: border-box;
+  inline-size: 16px;
+  min-inline-size: 16px;
+  max-inline-size: 16px;
+  block-size: 16px;
+  min-block-size: 16px;
+  max-block-size: 16px;
+  flex: none;
+  accent-color: var(--oux-accent);
+}
+:where(input[type="checkbox"][role="switch"]) {
+  appearance: none;
+  box-sizing: border-box;
+  position: relative;
+  inline-size: 40px;
+  min-inline-size: 40px;
+  max-inline-size: 40px;
+  block-size: 24px;
+  min-block-size: 24px;
+  max-block-size: 24px;
+  margin: 0;
+  flex: none;
+  border: 1px solid #b91c1c;
+  border-radius: 999px;
+  background: #fee2e2;
+  color: #b91c1c;
+  cursor: pointer;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 3px;
+    inline-size: 15px;
+    block-size: 15px;
+    border-radius: 50%;
+    background: currentColor;
+    transform: translateY(-50%);
+  }
+
+  &:checked {
+    background: #dcfce7;
+    color: #15803d;
+    border-color: #15803d;
+    &::before { inset-inline: auto 3px; }
+  }
+
+  &:disabled { opacity: .55; cursor: not-allowed; }
+}
+
+@media (forced-colors: active) {
+  :where(input[type="checkbox"][role="switch"]) {
+    appearance: auto;
+    &::before { display: none; }
+  }
+}
+
+/* 7. Eelistuste JS annab oleku. CVI otsustab, kus ja kuidas see välja näeb.
+   Hele teema ei lülita vikerkaart välja: tumedad pinnad saavad efekti edasi. */
+html {
+  &[data-preference-theme="light"] { color-scheme: light; }
+  &[data-preference-theme="dark"] { color-scheme: dark; }
+
+  &[data-preference-color="on"] {
+    --oux-override-color: var(--oux-user-color,var(--oux-brand));
+    --oux-override-ink: var(--oux-user-color-ink,#000);
+  }
+  &[data-preference-rainbow="on"],
+  &.rainbow {
+    --oux-rainbow-color: var(--oux-rainbow-frame);
+    --oux-rainbow-ink: #000;
+    animation: oux-rainbow 8s steps(24,end) infinite;
+    &[data-a11y-motion] {
+      animation: none;
+      --oux-rainbow-color: initial;
+      --oux-rainbow-ink: initial;
+    }
+    @media (prefers-reduced-motion: reduce), (forced-colors: active) {
+      animation: none;
+      --oux-rainbow-color: initial;
+      --oux-rainbow-ink: initial;
+    }
+  }
+}
+
+}
