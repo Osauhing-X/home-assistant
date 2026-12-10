@@ -1,6 +1,6 @@
 # Getting started
 
-Install and start **X Platform**. Core starts inside the app, using the official public image. **Open Web UI** on the X Platform app page opens Core on its mapped host port, 3012 by default. You can change that port in app network settings. Workspace has its own sign-in. The Home Assistant sidebar opens the X Platform launcher, not the Workspace sign-in itself.
+Install and start **X Platform**. Core starts inside the app, using the official public image. **Open Workspace Core** in the launcher uses the app’s actual mapped port (3012 by default) and a private LAN IPv4 address. If Home Assistant’s local hostname does not resolve inside the app, set `workspace_lan_ip` to the Home Assistant server’s private IPv4 address in X Platform settings. A custom local name such as `ha.home` is not a valid HTTP sign-in address for Core; use its LAN IP. Workspace has its own sign-in. The Home Assistant sidebar opens the X Platform launcher, not the Workspace sign-in itself.
 
 The launcher installs X Entities under `custom_components/extaas_com` without editing `configuration.yaml`, creating an integration entry or restarting Home Assistant. Restart Home Assistant after the initial copy. In **Settings → Devices & services**, accept the discovered **X Platform**, or add **X Entities** manually. The Supervisor offers discovery with the app hostname and internal port 3000. No entity data or credentials are sent by discovery. Before a user confirms, no integration entry is created. Existing compatible device discovery via Zeroconf remains available.
 

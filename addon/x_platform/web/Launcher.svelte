@@ -1,5 +1,5 @@
 <script>
-  let { status, state, installed, available, coreStatus, settingsUrl, demo = false } = $props();
+  let { status, state, installed, available, coreStatus, coreUrl, coreLinkDisplay, coreHintDisplay, settingsUrl, demo = false } = $props();
 </script>
 
 <main class="platform">
@@ -35,9 +35,10 @@
       <p>{coreStatus}</p>
       <dl class="workspace-image"><dt>Image</dt><dd><code>ghcr.io/osauhing-x/workspace-core:latest</code></dd></dl>
       {#if demo}
-        <button type="button" disabled>Open X Platform app details</button>
+        <button type="button" disabled>Open Workspace Core</button>
       {:else}
-        <a class="_button" href={settingsUrl} target="_blank" rel="noopener noreferrer">Open X Platform app details</a>
+        <a class="_button" href={coreUrl} target="_blank" rel="noopener noreferrer" style:display={coreLinkDisplay}>Open Workspace Core</a>
+        <small style:display={coreHintDisplay}>When Core is running, check the mapped port and the optional Workspace LAN IP in <a href={settingsUrl} target="_blank" rel="noopener noreferrer">X Platform settings</a> if no local link is shown.</small>
       {/if}
     </div>
 

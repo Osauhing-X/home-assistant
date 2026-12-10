@@ -12,7 +12,7 @@ from threading import Event, Thread
 from urllib.error import URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from adapter import DOMAIN, ThreadingHTTPServer, handler_for, prepare_components
+from adapter import DOMAIN, ThreadingHTTPServer, handler_for, prepare_components, read_options, workspace_link
 
 CORE_ROOT = Path("/srv/workspace")
 DATA = CORE_ROOT / "data"
@@ -20,6 +20,7 @@ CORE_UID = CORE_GID = 1000
 CORE_PORT = 3000
 HEALTH_URL = f"http://127.0.0.1:{CORE_PORT}/health"
 SUPERVISOR_DISCOVERY_URL = "http://supervisor/discovery"
+SUPERVISOR_APP_INFO_URL = "http://supervisor/addons/self/info"
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -87,6 +88,20 @@ def is_ready():
         return False
 
 
+def mapped_core_port():
+    token = os.environ.get("SUPERVISOR_TOKEN")
+    if not token:
+        return None
+    req = Request(SUPERVISOR_APP_INFO_URL, headers={"Authorization": f"Bearer {token}"})
+    try:
+        with HTTP.open(req, timeout=2) as response:
+            data = json.loads(response.read(65537))
+        port = data["data"]["network"].get(f"{CORE_PORT}/tcp")
+        return port if type(port) is int and 1 <= port <= 65535 else None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
 def publish_discovery(token, host):
     """Send only non-secret connection coordinates to Supervisor."""
     request = Request(
@@ -122,6 +137,13 @@ def detect_startup(process, stop, ready, integration_available):
 def main():
     status, installed, available = prepare_components()
     stop, ready = Event(), Event()
+    try:
+        options = read_options(Path("/data/options.json"))
+        lan_host = options.get("workspace_lan_ip", "")
+        if not isinstance(lan_host, str):
+            lan_host = ""
+    except (OSError, ValueError, AttributeError):
+        lan_host = ""
     core = None
     try:
         core = start_core()
@@ -132,8 +154,13 @@ def main():
         if core is None or core.poll() is not None:
             return "Workspace Core did not start. Check the X Platform app log."
         if ready.is_set():
-            return "Workspace Core is running inside X Platform. Open the Web UI from the X Platform app page."
+            return "Workspace Core is running inside X Platform."
         return "Workspace Core is starting. Refresh this page for its status."
+
+    def core_link(headers):
+        if core is None or core.poll() is not None or not ready.is_set():
+            return ""
+        return workspace_link(headers, mapped_core_port(), lan_host)
 
     if core is not None:
         Thread(target=detect_startup, args=(core, stop, ready, installed != "—" and status not in {"disabled", "conflict", "error"}), daemon=True).start()
@@ -144,7 +171,7 @@ def main():
     signal.signal(signal.SIGTERM, request_shutdown)
     signal.signal(signal.SIGINT, request_shutdown)
     try:
-        with ThreadingHTTPServer(("0.0.0.0", 8099), handler_for(status, installed, available, core_status)) as launcher:
+        with ThreadingHTTPServer(("0.0.0.0", 8099), handler_for(status, installed, available, core_status, core_link)) as launcher:
             launcher.timeout = 1
             while not stop.is_set():
                 launcher.handle_request()

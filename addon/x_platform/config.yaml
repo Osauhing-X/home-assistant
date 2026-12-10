@@ -1,5 +1,5 @@
 name: X Platform
-version: "3.1.0"
+version: "3.1.1"
 slug: x_platform
 description: Run Workspace Core and install X Entities in a single Home Assistant app.
 url: https://github.com/Osauhing-X/home-assistant/tree/main/addon/x_platform
@@ -31,6 +31,8 @@ map:
 options:
   install_x_entities: true
   apply_x_entities_updates: false
+  workspace_lan_ip: ""
 schema:
   install_x_entities: bool
   apply_x_entities_updates: bool
+  workspace_lan_ip: str?
