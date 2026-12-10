@@ -37,9 +37,34 @@ jobs:
         run: |
           config="$(mktemp -d)"
           trap 'rm -rf "$config"' EXIT
-          docker run --rm --platform linux/${{ matrix.arch }} --network none \
-            --mount "type=bind,source=$config,target=/homeassistant" x-platform-ha-acceptance \
-            python -c 'from pathlib import Path; from adapter import install_component; source=Path("/app/extaas_com"); target=Path("/homeassistant"); assert install_component(source,target) == "installed"; assert install_component(source,target) == "present"'
+          docker run --rm --interactive --platform linux/${{ matrix.arch }} --network none \
+            --user "$(id -u):$(id -g)" \
+            --mount "type=bind,source=$config,target=/homeassistant" x-platform-ha-acceptance python - <<'PYTHON'
+          import json
+          from pathlib import Path
+
+          from adapter import component_version, install_component
+
+          source = Path("/app/extaas_com")
+          target = Path("/homeassistant")
+          assert install_component(source, target) == "installed"
+          assert install_component(source, target) == "present"
+
+          installed = target / "custom_components" / "extaas_com"
+          manifest = installed / "manifest.json"
+          prior = json.loads(manifest.read_text())
+          prior["version"] = "0.0.0"
+          manifest.write_text(json.dumps(prior))
+          assert install_component(source, target) == "staged"
+          assert component_version(installed) == (0, 0, 0)
+          assert component_version(installed / "new_version") == component_version(source)
+
+          backups = target / "test-backups"
+          assert install_component(source, target, apply_updates=True, backup_dir=backups) == "updated"
+          assert component_version(installed) == component_version(source)
+          assert not (installed / "new_version").exists()
+          assert [component_version(p) for p in backups.iterdir()] == [(0, 0, 0)]
+          PYTHON
           test -f "$config/custom_components/extaas_com/manifest.json"
       - name: Build the installer from the public Workspace Core image
         run: docker build --platform linux/${{ matrix.arch }} --tag workspace-ha-acceptance addon/workspace_core
