@@ -11,10 +11,17 @@
           "service_name": "Service name",
           "protocol": "Connection type"
         }
+      },
+      "hassio_confirm": {
+        "title": "X Platform",
+        "description": "X Platform was discovered at {host}:{port}. Add it through X Entities?"
       }
     },
     "error": {
       "cannot_connect": "Could not verify the Workspace Core connection."
+    },
+    "abort": {
+      "cannot_connect": "Could not connect to X Platform."
     }
   },
   "options": {

@@ -1,0 +1,139 @@
+"""Supervise the ingress launcher and unprivileged bundled Workspace Core."""
+
+import json
+import os
+from pathlib import Path
+import pwd
+import signal
+import socket
+import subprocess
+from threading import Event, Thread
+from urllib.error import URLError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+from adapter import DOMAIN, ThreadingHTTPServer, handler_for, prepare_components
+
+DATA = Path("/data/workspace")
+CORE_PORT = 3000
+HEALTH_URL = f"http://127.0.0.1:{CORE_PORT}/health"
+SUPERVISOR_DISCOVERY_URL = "http://supervisor/discovery"
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+HTTP = build_opener(NoRedirect())
+
+
+def core_environment():
+    # Keep HA credentials and app options out of the Workspace process.
+    safe = {key: os.environ[key] for key in ("TZ", "LANG", "CORE_BUILD_REVISION", "CORE_BUILD_CREATED") if key in os.environ}
+    return {
+        **safe, "PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": str(DATA), "NODE_ENV": "production",
+        "WORKSPACE_HOST_PLATFORM": "home-assistant", "CORE_DATA_PATH": str(DATA),
+        "HOST": "0.0.0.0", "PORT": str(CORE_PORT),
+    }
+
+
+def start_core():
+    node = pwd.getpwnam("node")
+    DATA.mkdir(mode=0o700, exist_ok=True)
+    if DATA.is_symlink() or not DATA.is_dir():
+        raise ValueError("Workspace data directory is not a normal directory.")
+    DATA.chmod(0o700)
+    os.chown(DATA, node.pw_uid, node.pw_gid)
+    return subprocess.Popen(
+        ["/sbin/su-exec", "node:node", "/usr/local/bin/oux-workspace-sandbox",
+         "/usr/local/bin/workspace-core", "node", "runtime/core-server.js"],
+        cwd="/app", env=core_environment(), start_new_session=True,
+    )
+
+
+def is_ready():
+    try:
+        with HTTP.open(HEALTH_URL, timeout=2) as response:
+            data = response.read(4097)
+            if len(data) > 4096:
+                return False
+            body = json.loads(data)
+            return response.status == 200 and isinstance(body, dict) and body.get("ok") is True and body.get("service") == "workspace-core"
+    except (OSError, ValueError):
+        return False
+
+
+def publish_discovery(token, host):
+    """Send only non-secret connection coordinates to Supervisor."""
+    request = Request(
+        SUPERVISOR_DISCOVERY_URL,
+        data=json.dumps({"service": DOMAIN, "config": {"host": host, "port": CORE_PORT}}).encode(),
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+        method="POST",
+    )
+    with HTTP.open(request, timeout=5) as response:
+        result = json.loads(response.read(4097))
+        return response.status == 200 and isinstance(result, dict) and result.get("result") == "ok"
+
+
+def detect_startup(process, stop, ready, integration_available):
+    token = os.environ.get("SUPERVISOR_TOKEN")
+    published = False
+    while not stop.is_set() and process.poll() is None:
+        if is_ready():
+            ready.set()
+            if token and integration_available and not published:
+                try:
+                    published = publish_discovery(token, socket.gethostname())
+                except (URLError, ValueError):
+                    # Supervisor can come up after us. Never log the token.
+                    pass
+                if published:
+                    print("X Entities discovery sent to Home Assistant.")
+            if published or not token or not integration_available:
+                return
+        stop.wait(10)
+
+
+def main():
+    status, installed, available = prepare_components()
+    stop, ready = Event(), Event()
+    core = None
+    try:
+        core = start_core()
+    except (OSError, ValueError, KeyError) as error:
+        print(f"Workspace Core could not start: {error}")
+
+    def core_status():
+        if core is None or core.poll() is not None:
+            return "Workspace Core did not start. Check the X Platform app log."
+        if ready.is_set():
+            return "Workspace Core is running inside X Platform. Open the Web UI from the X Platform app page."
+        return "Workspace Core is starting. Refresh this page for its status."
+
+    if core is not None:
+        Thread(target=detect_startup, args=(core, stop, ready, installed != "—" and status not in {"disabled", "conflict", "error"}), daemon=True).start()
+
+    def request_shutdown(*_):
+        stop.set()
+
+    signal.signal(signal.SIGTERM, request_shutdown)
+    signal.signal(signal.SIGINT, request_shutdown)
+    try:
+        with ThreadingHTTPServer(("0.0.0.0", 8099), handler_for(status, installed, available, core_status)) as launcher:
+            launcher.timeout = 1
+            while not stop.is_set():
+                launcher.handle_request()
+    finally:
+        stop.set()
+        if core is not None and core.poll() is None:
+            os.killpg(core.pid, signal.SIGTERM)
+            try:
+                core.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                os.killpg(core.pid, signal.SIGKILL)
+                core.wait()
+
+
+if __name__ == "__main__":
+    main()

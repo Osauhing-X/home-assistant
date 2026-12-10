@@ -38,14 +38,14 @@ jobs:
           config="$(mktemp -d)"
           trap 'rm -rf "$config"' EXIT
           docker run --rm --interactive --platform linux/${{ matrix.arch }} --network none \
-            --user "$(id -u):$(id -g)" \
-            --mount "type=bind,source=$config,target=/homeassistant" x-platform-ha-acceptance python - <<'PYTHON'
+            --user "$(id -u):$(id -g)" --workdir /opt/x-platform --entrypoint python3 \
+            --mount "type=bind,source=$config,target=/homeassistant" x-platform-ha-acceptance - <<'PYTHON'
           import json
           from pathlib import Path
 
           from adapter import component_version, install_component
 
-          source = Path("/app/extaas_com")
+          source = Path("/opt/x-platform/extaas_com")
           target = Path("/homeassistant")
           assert install_component(source, target) == "installed"
           assert install_component(source, target) == "present"
@@ -66,24 +66,28 @@ jobs:
           assert [component_version(p) for p in backups.iterdir()] == [(0, 0, 0)]
           PYTHON
           test -f "$config/custom_components/extaas_com/manifest.json"
-      - name: Build the installer from the public Workspace Core image
-        run: docker build --platform linux/${{ matrix.arch }} --tag workspace-ha-acceptance addon/workspace_core
-      - name: Verify isolated startup and persistent restart without Home Assistant credentials
+      - name: Verify the combined app, data isolation, and restart
         run: |
+          config="$(mktemp -d)"
+          printf '%s\n' synthetic-fixture > "$config/isolated-test.txt"
+          chmod 755 "$config"
           cleanup() {
-            docker logs workspace-ha-acceptance-test || true
-            docker rm --force workspace-ha-acceptance-test >/dev/null 2>&1 || true
-            docker volume rm workspace-ha-acceptance-data >/dev/null 2>&1 || true
+            docker logs x-platform-combined-test || true
+            docker rm --force x-platform-combined-test >/dev/null 2>&1 || true
+            docker volume rm x-platform-combined-data >/dev/null 2>&1 || true
+            sudo rm -rf -- "$config"
           }
           trap cleanup EXIT
-          docker volume create workspace-ha-acceptance-data
-          docker run --detach --platform linux/${{ matrix.arch }} --name workspace-ha-acceptance-test --network none \
-            --mount type=volume,source=workspace-ha-acceptance-data,target=/data \
-            --env SUPERVISOR_TOKEN=SYNTHETIC_TEST_CREDENTIAL --env HASSIO_TOKEN=SYNTHETIC_TEST_CREDENTIAL workspace-ha-acceptance
-          docker cp tests/container-smoke.mjs workspace-ha-acceptance-test:/tmp/acceptance.mjs
-          docker exec --user 1000 workspace-ha-acceptance-test node /tmp/acceptance.mjs
-          docker restart --time 45 workspace-ha-acceptance-test
-          docker exec --user 1000 workspace-ha-acceptance-test node /tmp/acceptance.mjs after-restart
+          docker volume create x-platform-combined-data
+          docker run --detach --platform linux/${{ matrix.arch }} --name x-platform-combined-test --network none \
+            --mount type=volume,source=x-platform-combined-data,target=/data \
+            --mount "type=bind,source=$config,target=/homeassistant" \
+            --env SUPERVISOR_TOKEN=SYNTHETIC_TEST_CREDENTIAL --env HASSIO_TOKEN=SYNTHETIC_TEST_CREDENTIAL x-platform-ha-acceptance
+          docker cp tests/container-smoke.mjs x-platform-combined-test:/tmp/acceptance.mjs
+          docker exec --user 1000 x-platform-combined-test node /tmp/acceptance.mjs
+          docker exec --user 1000 x-platform-combined-test /usr/local/bin/oux-workspace-sandbox node -e 'const fs = require("node:fs"); const assert = require("node:assert/strict"); assert.throws(() => fs.readFileSync("/homeassistant/isolated-test.txt"), {code:"EACCES"}); assert.ok(fs.statSync("/data/workspace").isDirectory())'
+          docker restart --time 30 x-platform-combined-test
+          docker exec --user 1000 x-platform-combined-test node /tmp/acceptance.mjs after-restart
   native-ha:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

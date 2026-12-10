@@ -80,12 +80,12 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(adapter.install_component(SOURCE, self.ha, apply_updates=True), "present")
         self.assertEqual(adapter.component_version(self.dest), (99, 0, 0))
 
-    def test_workspace_uses_the_official_app_store_link(self):
-        url = urlsplit(adapter.WORKSPACE_URL)
+    def test_settings_link_uses_x_platform_slug(self):
+        url = urlsplit(adapter.SETTINGS_URL)
         self.assertEqual(url.hostname, "my.home-assistant.io")
         self.assertEqual(url.path, "/redirect/supervisor_app/")
         self.assertEqual(parse_qs(url.query), {
-            "app": [f"{adapter.REPOSITORY_ID}_workspace_core"],
+            "app": [f"{adapter.REPOSITORY_ID}_x_platform"],
             "repository_url": [adapter.REPOSITORY],
         })
 
@@ -120,4 +120,4 @@ class AdapterTests(unittest.TestCase):
                 self.assertEqual(response.status, 200)
                 page = response.read().decode()
             self.assertIn("X Entities files installed", page)
-            self.assertIn("Open Workspace Core in Home Assistant", page)
+            self.assertIn("Open X Platform app details", page)

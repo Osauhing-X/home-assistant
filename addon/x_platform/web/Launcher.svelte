@@ -1,5 +1,5 @@
 <script>
-  let { status, state, installed, available, workspaceUrl, settingsUrl, demo = false } = $props();
+  let { status, state, installed, available, coreStatus, settingsUrl, demo = false } = $props();
 </script>
 
 <main class="platform">
@@ -20,6 +20,7 @@
         {/if}
         <small>Updates back up the current version first.</small>
       </div>
+      {#if !demo}<a href="/config/integrations/dashboard" target="_blank" rel="noopener noreferrer">Open Home Assistant integrations</a>{/if}
     </div>
     <dl class="entities-facts">
       <div><dt>Installed</dt><dd>{installed}</dd></div>
@@ -31,12 +32,12 @@
   <section class="platform-card" aria-labelledby="workspace">
     <div class="platform-card-body">
       <h2 id="workspace">Workspace Core</h2>
-      <p>Install and update Workspace separately through the Home Assistant app store.</p>
+      <p>{coreStatus}</p>
       <dl class="workspace-image"><dt>Image</dt><dd><code>ghcr.io/osauhing-x/workspace-core:latest</code></dd></dl>
       {#if demo}
-        <button type="button" disabled>Open Workspace Core in Home Assistant</button>
+        <button type="button" disabled>Open X Platform app details</button>
       {:else}
-        <a class="_button" href={workspaceUrl} target="_blank" rel="noopener noreferrer">Open Workspace Core in Home Assistant</a>
+        <a class="_button" href={settingsUrl} target="_blank" rel="noopener noreferrer">Open X Platform app details</a>
       {/if}
     </div>
 

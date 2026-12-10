@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.1.0
+
+- Run upstream Workspace Core inside X Platform with isolated storage and no Supervisor credential.
+- Offer native X Entities setup over Supervisor discovery while retaining legacy Zeroconf.
+- Stop listing a separate Workspace Core app. Existing installs and saved data are not removed.
+
 ## 3.0.0
 
 - Reintroduce X Platform as a Home Assistant adapter, not an application runtime.
