@@ -1,0 +1,7 @@
+{
+  "name": "oux-x-platform-launcher",
+  "private": true,
+  "type": "module",
+  "scripts": {"build": "node build.mjs"},
+  "dependencies": {"svelte": "5.53.11"}
+}

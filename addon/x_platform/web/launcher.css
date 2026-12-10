@@ -1,0 +1,36 @@
+/* Osaühing X · 17396663 · X Platformi paigutus. Üldstiil on jagatud CVI-s. */
+body { background: var(--oux-html); }
+.platform {
+  --platform-line: color-mix(in oklab, var(--reverse) 15%, var(--same));
+  --platform-inset: clamp(1rem, 3vw, 1.65rem);
+  inline-size: min(100% - 2rem, 800px);
+  margin: clamp(1.25rem, 5vw, 3rem) auto;
+  display: grid;
+  gap: calc(var(--oux-space) * 2);
+}
+.platform :where(h1,h2,h3,p,dl,dd) { margin: 0; }
+.platform-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--oux-space); }
+.platform-heading h1 { font-size:clamp(2rem, 5vw, 3rem); }
+.platform-heading small { font-size:.75rem; letter-spacing:.08em; }
+.platform-card { min-inline-size:0; border:1px solid var(--platform-line); border-radius:5px; background:var(--oux-panel); }
+.platform-card-body { display:grid; justify-items:start; gap:calc(var(--oux-space) * 2); padding:var(--platform-inset); }
+.platform-card-body > .flex { inline-size:100%; align-items:center; }
+.platform a._button { max-inline-size:100%; white-space:normal; text-align:center; }
+.entities-facts {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  border-block-start:1px solid var(--platform-line);
+  background:var(--oux-box);
+  border-end-start-radius:4px;
+  border-end-end-radius:4px;
+}
+.entities-facts > div { min-inline-size:0; padding:.75rem var(--platform-inset); }
+.entities-facts > div + div { border-inline-start:1px solid var(--platform-line); }
+.platform dt { font-size:.75rem; color:var(--oux-muted); }
+.platform dd { margin-block-start:.25rem; font-weight:650; overflow-wrap:anywhere; }
+.data-bridge { border-block-start:1px solid var(--platform-line); }
+.data-bridge > summary { min-block-size:36px; align-content:center; padding-inline:var(--platform-inset); cursor:pointer; background:var(--oux-box); font-weight:600; }
+.data-bridge:not([open]) > summary { border-end-start-radius:4px; border-end-end-radius:4px; }
+.bridge-body { padding:var(--platform-inset); }
+.bridge-box { padding:.85rem; border:1px solid var(--platform-line); border-radius:5px; background:var(--oux-html); }
+.bridge-box h3 + p { margin-block:.3rem; }

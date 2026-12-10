@@ -1,6 +1,0 @@
-import {streamProbe} from './stream-probe.js';
-const safeTarget = (value) => { try { const url=new URL(value);return `${url.hostname}:${url.port||554}`; } catch { return 'invalid-url'; } };
-export async function probeStream(uri){if(process.env.NODE_ENV==='test'&&process.env.RTSP_ONVIF_OFFLINE_TEST==='true')return {error:'Stream probing is disabled in offline tests'};return streamProbe.probe(uri);}
-
-export async function cameraWithStreamInfo(camera) { const stream=await probeStream(camera.hq);return stream.error?camera:{...camera,width:stream.width||camera.width,height:stream.height||camera.height,fps:stream.fps||camera.fps,codec:stream.codec_name||'h264'}; }
-export async function logStreamDiagnostics(camera,uri,profile) { if(process.env.NODE_ENV==='test'&&process.env.RTSP_ONVIF_OFFLINE_TEST==='true')return; const stream=await probeStream(uri);if(!stream.error){const mismatch=stream.codec_name!=='h264'?' WARNING=UniFi Protect expects an H.264 video profile':'';console.log(`[RTSP] profile=${profile} camera=${camera.name} target=${safeTarget(uri)} reachable=yes codec=${stream.codec_name||'unknown'} resolution=${stream.width||'?'}x${stream.height||'?'} fps=${stream.r_frame_rate||'unknown'}${mismatch}`)}else console.warn(`[RTSP] profile=${profile} camera=${camera.name} target=${safeTarget(uri)} reachable=no error=${stream.error}`); }

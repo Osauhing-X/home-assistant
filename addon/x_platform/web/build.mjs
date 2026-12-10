@@ -1,0 +1,31 @@
+import { readFile, writeFile, mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { compile } from 'svelte/compiler';
+import { render } from 'svelte/server';
+
+const here = import.meta.dirname;
+const temp = await mkdtemp(join(here, '.svelte-build-'));
+try {
+  const component = await readFile(join(here, 'Launcher.svelte'), 'utf8');
+  const css = await Promise.all(['corporate_visual_identity.css', 'accessibility.css'].map(async name => {
+    const source = await readFile(join(here, 'ui_resources/style', name), 'utf8');
+    return `<style data-source="${name}">${source}</style>`;
+  }));
+  css.push(`<style>${await readFile(join(here, 'launcher.css'), 'utf8')}</style>`);
+  const compiled = compile(component, { generate: 'server', filename: 'Launcher.svelte' });
+  const js = join(temp, 'Launcher.mjs');
+  await writeFile(js, compiled.js.code);
+  const { default: Launcher } = await import(pathToFileURL(js).href);
+  const page = props => {
+    const { body, head } = render(Launcher, { props });
+    return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>X Platform</title>${css.join("\n")}${head}</head><body>${body}</body></html>\n`;
+  };
+  const dist = join(here, 'dist');
+  await mkdir(dist, { recursive: true });
+  await writeFile(join(dist, 'launcher.html'), page({ status: '__X_PLATFORM_STATUS__', workspaceUrl: '__X_PLATFORM_WORKSPACE_URL__', settingsUrl: '__X_PLATFORM_SETTINGS_URL__', state: '__X_PLATFORM_STATE__', installed: '__X_PLATFORM_INSTALLED__', available: '__X_PLATFORM_AVAILABLE__' }));
+  await writeFile(join(dist, 'X-Platform-preview.html'), page({ demo: true, status: 'A newer X Entities version is ready. Enable Apply X Entities updates in X Platform configuration, then restart X Platform.', state: 'Update ready', installed: '3.0.0', available: '3.1.0' }));
+} finally {
+  await rm(temp, { recursive: true, force: true });
+}

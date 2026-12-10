@@ -1,3 +1,2 @@
-# Legacy metadata only. Partner discovery is moving to the reviewed Connect directory.
-# No retired X manager is started by the Workspace add-on.
+# Legacy X Platform metadata. No external repositories are added automatically.
 repositories: []
