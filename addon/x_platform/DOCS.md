@@ -1,25 +1,19 @@
 # Getting started
 
-1. Install and start **X Platform**.
-2. Open the X Platform web UI and check the X Entities status. On first installation, restart **Home Assistant** itself; restarting only X Platform is not enough.
-3. If not previously configured, add **Workspace Entities** under Settings → Devices & services. The existing native domain remains `extaas_com`.
-4. To install Workspace separately, choose **Open Workspace Core in Home Assistant**. If the link cannot open your instance, go to **Settings → Apps → App Store** and select **Workspace Core** under **Osaühing X**.
-5. Start Workspace Core, then choose its own **Open Web UI** to complete setup or sign in.
+Install and start **X Platform**. Core starts inside the app, using the official public image. **Open Web UI** on the X Platform app page opens Core on its mapped host port, 3012 by default. You can change that port in app network settings. Workspace has its own sign-in. The Home Assistant sidebar opens the X Platform launcher, not the Workspace sign-in itself.
 
-`install_x_entities` defaults to true. Setting it to false does not remove any files. X Platform never automatically restarts Home Assistant. By default newer versions are only staged; see below for applying them.
+The launcher installs X Entities under `custom_components/extaas_com` without editing `configuration.yaml`, creating an integration entry or restarting Home Assistant. Restart Home Assistant after the initial copy. In **Settings → Devices & services**, accept the discovered **X Platform**, or add **X Entities** manually. The Supervisor offers discovery with the app hostname and internal port 3000. No entity data or credentials are sent by discovery. Before a user confirms, no integration entry is created. Existing compatible device discovery via Zeroconf remains available.
 
-The adapter needs write access to Home Assistant's configuration directory for the native integration. Its launcher is only exposed through authenticated Home Assistant ingress. It does not install Workspace in the background, share administrative credentials, or publish any services to the internet.
+## Updates
 
-## X Entities updates
+A newer bundled X Entities version is staged, not applied automatically by default. To apply it, enable **Apply X Entities updates** in app options and restart X Platform, then restart Home Assistant. The previous component files are backed up in `/data/x-entities-backups`. Do not edit the staged folder. The integration does not downgrade or overwrite an equal-version installation.
 
-Each X Platform release includes a verified snapshot of the native integration from this repository. When X Platform starts it compares the bundled and installed versions. A newer bundled version is copied into `custom_components/extaas_com/new_version` without changing the running integration. Equal and older versions are not installed.
+Core updates are packaged with X Platform. The app starts Core as a separate non-root process in the same container, within its own filesystem root and without Supervisor credentials. Its `/data` is this add-on’s dedicated configuration storage, not the Home Assistant configuration folder. The launcher reports Core startup failures separately. No Docker socket is mounted. Do not expose the Workspace port directly to the internet.
 
-To confirm updates, enable **Apply X Entities updates** in X Platform configuration and restart X Platform. It backs up the old files in its own `/data/x-entities-backups` before applying the newer version. Restart Home Assistant itself afterwards. Leave the option on if you want future newer versions applied on X Platform startup, or turn it off to keep them staged. The retired manager's old update API is not used.
+## If you already installed the separate Workspace Core app
 
-## UI resources and Data bridge
+This repository no longer offers the separate app to new installations. Your existing app and its data are **not** removed or moved by X Platform. Back up or export your existing Workspace before moving it. X Platform starts with fresh Core storage; do not assume the old configuration will appear automatically. Avoid two active instances against the same business data. Stop the old instance when you are ready to switch; keep its backup until the new instance has been verified.
 
-The launcher uses the shared `corporate_visual_identity.css` and `accessibility.css` from the Osaühing X public repository. Both are copied unchanged under `web/ui_resources/style` and embedded at build time, so the ingress page does not load external assets.
+## Workspace-to-HA Data bridge
 
-The launcher shows the installed and bundled X Entities versions. **Manage X Entities** opens this app's Home Assistant page; changes to the update option still require restarting X Platform, then restarting Home Assistant to load the updated integration.
-
-The Data bridge section explains the planned Workspace Connect setup. It does not expose a Home Assistant API, discover services, pair devices or accept credentials in this release.
+HA discovery here is for configuring X Entities and monitoring the embedded Core. The reverse Data bridge still requires the separate Workspace Connect flow and is not enabled.

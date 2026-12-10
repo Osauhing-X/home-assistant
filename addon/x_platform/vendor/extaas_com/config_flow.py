@@ -8,7 +8,7 @@ from .workspace_health import workspace_health_url, is_workspace_health
 import voluptuous as vol
 
 from homeassistant import config_entries
-from homeassistant.core import callback
+from homeassistant.helpers.service_info.hassio import HassioServiceInfo
 
 from .const import DOMAIN
 
@@ -24,6 +24,39 @@ class ExtaasConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Init flow data."""
         self._data = {}
 
+    async def _verify_core(self, host, port):
+        url = workspace_health_url(host, port)
+        session = async_get_clientsession(self.hass)
+        async with session.get(url, timeout=5, allow_redirects=False) as response:
+            body = await response.content.read(4097)
+            if response.status != 200 or len(body) > 4096 or not is_workspace_health(json.loads(body)):
+                raise ValueError("Not a Workspace Core health response")
+
+    async def async_step_hassio(self, discovery_info: HassioServiceInfo):
+        """Offer the X Platform installation without silently creating an entry."""
+        data = discovery_info.config
+        try:
+            host, port = data["host"], data["port"]
+            await self._verify_core(host, port)
+        except (ValueError, KeyError, TypeError, aiohttp.ClientError, asyncio.TimeoutError):
+            return self.async_abort(reason="cannot_connect")
+        await self.async_set_unique_id(f"workspace-core:{host.lower()}:{port}")
+        self._abort_if_unique_id_configured()
+        self._data = {"host": host, "port": port, "protocol": "workspace-core", "service_name": "X Platform"}
+        self.context["title_placeholders"] = {"name": "X Platform"}
+        return await self.async_step_hassio_confirm()
+
+    async def async_step_hassio_confirm(self, user_input=None):
+        """Keep Home Assistant's explicit confirmation step."""
+        if not self._data:
+            return self.async_abort(reason="missing_data")
+        if user_input is not None:
+            return self.async_create_entry(title="X Platform", data=dict(self._data))
+        return self.async_show_form(
+            step_id="hassio_confirm",
+            description_placeholders={"host": self._data["host"], "port": str(self._data["port"])},
+        )
+
     # =========================
     # USER SETUP
     # =========================
@@ -37,13 +70,9 @@ class ExtaasConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     raise ValueError("Invalid protocol")
                 if not isinstance(values.get("service_name"), str) or not 1 <= len(values["service_name"].strip()) <= 100:
                     raise ValueError("Invalid service name")
-                url = workspace_health_url(values["host"], values["port"])
+                workspace_health_url(values["host"], values["port"])
                 if values.get("protocol", "workspace-core") == "workspace-core":
-                    session = async_get_clientsession(self.hass)
-                    async with session.get(url, timeout=5, allow_redirects=False) as response:
-                        body = await response.content.read(4097)
-                        if response.status != 200 or len(body) > 4096 or not is_workspace_health(json.loads(body)):
-                            raise ValueError("Not a Workspace Core health response")
+                    await self._verify_core(values["host"], values["port"])
                     await self.async_set_unique_id(f"workspace-core:{values['host'].lower()}:{values['port']}")
                     self._abort_if_unique_id_configured()
                 return self.async_create_entry(title=values["service_name"], data=values)

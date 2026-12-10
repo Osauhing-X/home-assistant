@@ -11,10 +11,17 @@
           "service_name": "Teenuse nimi",
           "protocol": "Ühenduse tüüp"
         }
+      },
+      "hassio_confirm": {
+        "title": "X Platform",
+        "description": "Leidsin X Platformi aadressilt {host}:{port}. Kas lisad selle X Entitiesi kaudu?"
       }
     },
     "error": {
       "cannot_connect": "Workspace Core’i ühendust ei saanud kontrollida."
+    },
+    "abort": {
+      "cannot_connect": "X Platformiga ei õnnestunud ühendust saada."
     }
   },
   "options": {

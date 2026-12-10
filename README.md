@@ -2,9 +2,8 @@
 
 [Add the Osaühing X repository to Home Assistant](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FOsauhing-X%2Fhome-assistant)
 
-1. Install and start [**X Platform**](addon/x_platform/). It adds the native [X Entities](integrations/x_entities/) files if missing. It never replaces an existing installation. After the first copy, restart Home Assistant and add **Workspace Entities** under **Settings → Devices & services** if it is not already configured.
-2. Open **X Platform** in Home Assistant and choose **Open Workspace Core in Home Assistant** only if you want Workspace. Home Assistant installs and runs [**Workspace Core**](addon/workspace_core/) as a separate app. It uses the official Core image and its own persistent data and sign-in.
+1. Install and start [**X Platform**](addon/x_platform/). Workspace Core runs inside that app; there is no separate Core app to install. The app uses the official Core image and does not fork Core.
+2. X Platform copies the bundled **X Entities** into Home Assistant's custom components. On first install or after applying an update, restart Home Assistant. Under **Settings → Devices & services**, confirm discovered **X Platform** or add **X Entities** manually.
+3. On the X Platform app page, choose **Open Web UI** to finish Workspace setup, using a separate Workspace administrator sign-in. X Platform's sidebar panel shows the integration and Core status.
 
-The apps support Home Assistant with Supervisor on amd64 and aarch64. The X Platform adapter offers the install in the app store; it does not need the Docker socket or a Supervisor control token. Workspace can also be installed directly from the store without X Platform.
-
-Back up any legacy X Platform or Workspace app before upgrading. Existing app slugs and the native integration domain stay the same. The old manager's app registry is not a Workspace Core registry. Removing old source packages from this repository does not delete already installed containers or their saved data.
+See [installation and migration notes](addon/x_platform/DOCS.md) before upgrading an existing deployment. The reverse Workspace-to-HA Data bridge is not part of this version.

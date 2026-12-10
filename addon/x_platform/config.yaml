@@ -1,7 +1,7 @@
 name: X Platform
-version: "3.0.0"
+version: "3.1.0"
 slug: x_platform
-description: Install X Entities and open the optional Workspace Core app in Home Assistant.
+description: Run Workspace Core and install X Entities in a single Home Assistant app.
 url: https://github.com/Osauhing-X/home-assistant/tree/main/addon/x_platform
 arch:
   - amd64
@@ -13,10 +13,21 @@ ingress: true
 ingress_port: 8099
 panel_icon: mdi:puzzle
 panel_title: X Platform
+webui: http://[HOST]:[PORT:3000]/login
+ports:
+  3000/tcp: 3012
+ports_description:
+  3000/tcp: Workspace Core web interface (Workspace sign-in required)
+discovery:
+  - extaas_com
 homeassistant_api: false
 hassio_api: false
 map:
-  - homeassistant_config:rw
+  - type: homeassistant_config
+    read_only: false
+  - type: addon_config
+    read_only: false
+    path: /srv/workspace/data
 options:
   install_x_entities: true
   apply_x_entities_updates: false

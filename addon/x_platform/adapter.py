@@ -22,7 +22,6 @@ def app_store_url(slug):
     })
 
 
-WORKSPACE_URL = app_store_url("workspace_core")
 SETTINGS_URL = app_store_url("x_platform")
 STATES = {
     "installed": "Restart Home Assistant",
@@ -35,7 +34,7 @@ STATES = {
 }
 INGRESS_GATEWAY = "172.30.32.2"
 MESSAGES = {
-    "installed": "X Entities files installed. Restart Home Assistant, then add Workspace Entities under Devices & services if it is not already configured.",
+    "installed": "X Entities files installed. Restart Home Assistant, then add X Entities under Devices & services if it is not already configured.",
     "staged": "A newer X Entities version is ready. To apply it, enable Apply X Entities updates in the X Platform configuration and restart X Platform.",
     "updated": "X Entities was updated and the previous version was backed up. Restart Home Assistant to load the new version.",
     "present": "X Entities files already exist. Existing files were not changed.",
@@ -159,7 +158,7 @@ def version_labels(source, config):
     return installed, version_label(source)
 
 
-def html_page(status, installed="—", available="—"):
+def html_page(status, installed="—", available="—", core_status="Starting Workspace Core…"):
     app = Path(__file__).parent
     template = app / "launcher.html"
     if not template.is_file():
@@ -169,7 +168,7 @@ def html_page(status, installed="—", available="—"):
         "STATE": STATES[status],
         "INSTALLED": installed,
         "AVAILABLE": available,
-        "WORKSPACE_URL": WORKSPACE_URL,
+        "CORE_STATUS": core_status,
         "SETTINGS_URL": SETTINGS_URL,
     }
     return re.sub(
@@ -179,8 +178,7 @@ def html_page(status, installed="—", available="—"):
     ).encode()
 
 
-def handler_for(status, installed="—", available="—"):
-    page = html_page(status, installed, available)
+def handler_for(status, installed="—", available="—", core_status=lambda: "Starting Workspace Core…"):
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -190,6 +188,7 @@ def handler_for(status, installed="—", available="—"):
             if urlsplit(self.path).path not in ("/", ""):
                 self.send_error(404)
                 return
+            page = html_page(status, installed, available, core_status())
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(page)))
@@ -201,7 +200,7 @@ def handler_for(status, installed="—", available="—"):
     return Handler
 
 
-def main():
+def prepare_components():
     try:
         options = read_options(Path("/data/options.json"))
         status = install_component(
@@ -215,9 +214,4 @@ def main():
         status = "error"
     print(MESSAGES[status])
     versions = version_labels(Path(__file__).with_name(DOMAIN), Path("/homeassistant"))
-    with ThreadingHTTPServer(("0.0.0.0", 8099), handler_for(status, *versions)) as server:
-        server.serve_forever()
-
-
-if __name__ == "__main__":
-    main()
+    return (status, *versions)
