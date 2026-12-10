@@ -1,5 +1,5 @@
 <script>
-  let { status, state, installed, available, coreStatus, coreUrl, coreLinkDisplay, coreHintDisplay, settingsUrl, demo = false } = $props();
+  let { status, state, installed, available, coreStatus, coreUrl, coreLinkDisplay, coreHintDisplay, settingsUrl, updateToken, updateDisplay, updateNotice, demo = false } = $props();
 </script>
 
 <main class="platform">
@@ -12,6 +12,14 @@
     <div class="platform-card-body">
       <h2 id="entities">X Entities</h2>
       <p>{status}</p>
+      <p role="status">{updateNotice}</p>
+      {#if !demo}
+        <form method="post" style:display={updateDisplay}>
+          <input type="hidden" name="token" value={updateToken} />
+          <input type="hidden" name="version" value={available} />
+          <button type="submit">Install X Entities update</button>
+        </form>
+      {/if}
       <div class="flex _wrap _space _center_y gap">
         {#if demo}
           <button type="button" disabled>Manage X Entities</button>

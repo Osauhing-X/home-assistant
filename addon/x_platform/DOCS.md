@@ -6,7 +6,7 @@ The launcher installs X Entities under `custom_components/extaas_com` without ed
 
 ## Updates
 
-A newer bundled X Entities version is staged, not applied automatically by default. To apply it, enable **Apply X Entities updates** in app options and restart X Platform, then restart Home Assistant. The previous component files are backed up in `/data/x-entities-backups`. Do not edit the staged folder. The integration does not downgrade or overwrite an equal-version installation.
+X Platform checks the public X Entities source once every 24 hours while it is running. It stages a newer version next to the installed one without changing the running integration. Open X Platform, review Installed and Available, and choose **Install X Entities update**. Then restart Home Assistant when convenient. The previous component files are backed up in `/data/x-entities-backups`. There is no automatic install or restart. Offline checks leave the current version and any staged update intact.
 
 Core updates are packaged with X Platform. The app starts Core as a separate non-root process in the same container, within its own filesystem root and without Supervisor credentials. Its `/data` is this add-on’s dedicated configuration storage, not the Home Assistant configuration folder. The launcher reports Core startup failures separately. No Docker socket is mounted. Do not expose the Workspace port directly to the internet.
 

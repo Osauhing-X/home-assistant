@@ -9,10 +9,12 @@ import stat
 import socket
 import subprocess
 from threading import Event, Thread
+from time import time
 from urllib.error import URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from adapter import DOMAIN, ThreadingHTTPServer, handler_for, prepare_components, workspace_link
+from adapter import DOMAIN, ThreadingHTTPServer, handler_for, install_component, prepare_components, component_version, version_label, workspace_link
+from x_entities_updates import check_if_due
 
 CORE_ROOT = Path("/srv/workspace")
 DATA = CORE_ROOT / "data"
@@ -137,6 +139,49 @@ def detect_startup(process, stop, ready, integration_available):
 def main():
     status, installed, available = prepare_components()
     stop, ready = Event(), Event()
+    config = Path("/homeassistant")
+    options = Path("/data/options.json")
+    lock = Path("/data/x-entities-install.lock")
+    installed_path = config / "custom_components" / DOMAIN
+    staged = installed_path / "new_version"
+    stamp = Path("/data/x-entities-last-check")
+    applied = Event()
+
+    def watch_updates():
+        while not stop.is_set():
+            try:
+                check_if_due(time(), stamp, config, options, lock)
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+                print(f"X Entities update check unavailable ({type(error).__name__}).")
+            stop.wait(60 if not stamp.exists() else 300)
+
+    def update_status():
+        if status in {"disabled", "conflict", "error"}:
+            return status, installed, available
+        current = version_label(installed_path)
+        candidate = version_label(staged)
+        try:
+            if (staged / ".x-platform-stage").is_file() and component_version(staged) > component_version(installed_path):
+                return "staged", current, candidate
+        except (OSError, ValueError):
+            pass
+        if applied.is_set():
+            return "updated", current, current
+        return ("installed" if status == "installed" else "present"), current, current
+
+    def apply_update(version):
+        if update_status()[0] != "staged":
+            return "present"
+        result = install_component(staged, config, lock_path=lock, allow_initial_install=False,
+                                   apply_updates=True, expected_version=version,
+                                   backup_dir=Path("/data/x-entities-backups"))
+        if result == "updated":
+            applied.set()
+        return result
+
+    if status not in {"disabled", "conflict", "error"}:
+        Thread(target=watch_updates, daemon=True).start()
+
     core = None
     try:
         core = start_core()
@@ -164,7 +209,8 @@ def main():
     signal.signal(signal.SIGTERM, request_shutdown)
     signal.signal(signal.SIGINT, request_shutdown)
     try:
-        with ThreadingHTTPServer(("0.0.0.0", 8099), handler_for(status, installed, available, core_status, core_link)) as launcher:
+        with ThreadingHTTPServer(("0.0.0.0", 8099), handler_for(status, installed, available, core_status, core_link,
+                                                                    versions=update_status, apply=apply_update)) as launcher:
             launcher.timeout = 1
             while not stop.is_set():
                 launcher.handle_request()
