@@ -10,6 +10,7 @@ test('X Platform is the sole add-on, embedding Core and declaring native discove
   assert.match(x, /type: homeassistant_config\s+read_only: false/);
   assert.match(x, /type: addon_config\s+read_only: false\s+path: \/srv\/workspace\/data/);
   assert.match(x, /^ingress: true$/m);
+  assert.match(x, /^panel_admin: true$/m);
   assert.match(x, /webui: http:\/\/\[HOST\]:\[PORT:3000\]\/login/);
   assert.match(x, /^  3000\/tcp: 3012$/m);
   assert.match(x, /discovery:\s+- extaas_com/);

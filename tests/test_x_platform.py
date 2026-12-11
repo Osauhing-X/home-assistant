@@ -117,7 +117,9 @@ class AdapterTests(unittest.TestCase):
         self.assertIn('class="_button"', page)
         self.assertNotIn('class="oux-button', page)
         self.assertNotIn("__X_PLATFORM_", page)
-        self.assertIn("does not establish a data connection", page)
+        self.assertNotIn("Data bridge", page)
+        self.assertIn("https://workspace.oux.ee/", page)
+        self.assertNotIn("ghcr.io/osauhing-x/workspace-core", page)
 
     def test_launcher_is_ingress_only(self):
         server = adapter.ThreadingHTTPServer(("127.0.0.1", 0), adapter.handler_for("installed"))

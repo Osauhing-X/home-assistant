@@ -227,11 +227,13 @@ def workspace_link(headers, port):
     return ""
 
 
-def html_page(status, installed="—", available="—", core_status="Starting Workspace Core…", core_url="", update_token="", notice=""):
+def html_page(status, installed="—", available="—", core_status="Starting Workspace Core…", core_url="", update_token="", notice="", *, core_details=None, core_update_token=""):
     app = Path(__file__).parent
     template = app / "launcher.html"
     if not template.is_file():
         template = app / "web/dist/launcher.html"
+    details = core_details or {}
+    candidate = details.get("candidate") if core_update_token else None
     values = {
         "STATUS": MESSAGES[status],
         "STATE": STATES[status],
@@ -245,6 +247,15 @@ def html_page(status, installed="—", available="—", core_status="Starting Wo
         "UPDATE_TOKEN": update_token,
         "UPDATE_DISPLAY": "inline-flex" if update_token else "none",
         "UPDATE_NOTICE": notice,
+        "CORE_INSTALLED": details.get("installed", "Not recorded"),
+        "CORE_AVAILABLE": details.get("available", "Not verified"),
+        "CORE_PHASE": details.get("status", "Starting"),
+        "CORE_NOTICE": details.get("hint", ""),
+        "CORE_UPDATE_DISPLAY": "inline-block" if candidate else "none",
+        "CORE_UPDATE_TOKEN": core_update_token if candidate else "",
+        "CORE_CURRENT_REVISION": details.get("current", "") if candidate else "",
+        "CORE_TARGET_REVISION": candidate["target_revision"] if candidate else "",
+        "CORE_RELEASE_DIGEST": candidate["digest"] if candidate else "",
     }
     return re.sub(
         r"__X_PLATFORM_([A-Z_]+)__",
@@ -254,12 +265,13 @@ def html_page(status, installed="—", available="—", core_status="Starting Wo
 
 
 def handler_for(status, installed="—", available="—", core_status=lambda: "Starting Workspace Core…",
-                core_link=lambda headers: "", *, versions=None, apply=None):
+                core_link=lambda headers: "", *, versions=None, apply=None, core_summary=None, core_apply=None):
     token = token_urlsafe(32)
+    core_token = token_urlsafe(32)
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
-            if self.client_address[0] != INGRESS_GATEWAY or apply is None:
+            if self.client_address[0] != INGRESS_GATEWAY or (apply is None and core_apply is None):
                 self.send_error(403)
                 return
             if urlsplit(self.path).path not in ("/", ""):
@@ -271,9 +283,16 @@ def handler_for(status, installed="—", available="—", core_status=lambda: "S
                     self.send_error(400)
                     return
                 self.connection.settimeout(3)
-                params = parse_qs(self.rfile.read(length).decode("ascii"), max_num_fields=2, strict_parsing=True)
+                params = parse_qs(self.rfile.read(length).decode("ascii"), max_num_fields=6, strict_parsing=True)
+                if any(len(values) != 1 for values in params.values()):
+                    self.send_error(400)
+                    return
+                if "workspace_action" in params:
+                    self.apply_workspace_update(params)
+                    return
                 given, version = params["token"][0], params["version"][0]
-                if not compare_digest(given, token) or not re.fullmatch(r"[0-9]{1,12}\.[0-9]{1,12}\.[0-9]{1,12}", version):
+                if (apply is None or set(params) != {"token", "version"} or
+                        not compare_digest(given, token) or not re.fullmatch(r"[0-9]{1,12}\.[0-9]{1,12}\.[0-9]{1,12}", version)):
                     self.send_error(403)
                     return
             except (OSError, ValueError, KeyError, TypeError):
@@ -287,6 +306,19 @@ def handler_for(status, installed="—", available="—", core_status=lambda: "S
             except (OSError, ValueError):
                 self.send_launcher("Update not applied. Reload to review the available version; check the X Platform log if it still fails.", code=409)
 
+        def apply_workspace_update(self, params):
+            required = {"workspace_action", "token", "current", "target", "digest", "backup"}
+            if (core_apply is None or set(params) != required or params["workspace_action"] != ["update"]
+                    or not compare_digest(params["token"][0], core_token)):
+                self.send_error(403)
+                return
+            try:
+                core_apply(params["current"][0], params["target"][0], params["digest"][0], params["backup"] == ["yes"])
+            except (OSError, ValueError):
+                self.send_launcher(code=409, core_notice="Update not started. Check the release and confirm that you have a backup.")
+                return
+            self.send_launcher(code=202, core_notice="Update requested. X Platform may go offline during the rebuild.")
+
         def do_GET(self):
             if self.client_address[0] != INGRESS_GATEWAY:
                 self.send_error(403)
@@ -294,14 +326,18 @@ def handler_for(status, installed="—", available="—", core_status=lambda: "S
             if urlsplit(self.path).path not in ("/", ""):
                 self.send_error(404)
                 return
-            self.send_launcher()
+            self.send_launcher(check_core=urlsplit(self.path).query == "workspace_check=1")
 
-        def send_launcher(self, notice="", code=200, status_override=None):
+        def send_launcher(self, notice="", code=200, status_override=None, *, check_core=False, core_notice=""):
             phase, current, next_version = versions() if versions else (status, installed, available)
             if status_override:
                 phase = status_override
+            details = core_summary(check_core) if core_summary else {}
+            if core_notice:
+                details = {**details, "hint": core_notice}
             page = html_page(phase, current, next_version, core_status(), core_link(self.headers),
-                             token if phase == "staged" and apply is not None else "", notice)
+                             token if phase == "staged" and apply is not None else "", notice,
+                             core_details=details, core_update_token=core_token if core_apply else "")
             self.send_response(code)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(page)))
