@@ -1,5 +1,4 @@
 import json
-import logging
 from pathlib import Path
 
 from homeassistant.components.update import UpdateEntity, UpdateEntityFeature
@@ -9,9 +8,6 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.core import callback
 
 from .const import DOMAIN, SIGNAL_INTEGRATION_UPDATES
-
-_LOGGER = logging.getLogger(__name__)
-
 
 async def async_setup_entry(hass, entry, async_add_entities):
     known = set()
@@ -31,7 +27,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
                 known.add(integration_id)
                 new.append(ManagedIntegrationUpdateEntity(hass, entry, integration_id))
         if new:
-            async_add_entities(new)
+            async_add_entities(new, update_before_add=True)
         for entity in hass.data[DOMAIN][entry.entry_id].get("update_entities", []):
             entity.async_write_ha_state()
 
@@ -48,12 +44,13 @@ async def async_setup_entry(hass, entry, async_add_entities):
 class ManagedIntegrationUpdateEntity(UpdateEntity):
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.CONFIG
-    _attr_supported_features = UpdateEntityFeature.INSTALL
 
     def __init__(self, hass, entry, integration_id):
         self.hass = hass
         self.entry = entry
         self.integration_id = integration_id
+        self._installed_component = None
+        self._staged_component = None
         self._attr_unique_id = f"x_managed_integration_{integration_id}"
         self._attr_device_info = {
             "identifiers": {(DOMAIN, entry.data.get("service_name", "X Platform").lower().replace(" ", "_"))},
@@ -71,15 +68,47 @@ class ManagedIntegrationUpdateEntity(UpdateEntity):
         return self.data.get("name") or self.data.get("domain") or self.integration_id
 
     @property
+    def _is_x_entities(self):
+        return self.integration_id == DOMAIN or self.data.get("domain") == DOMAIN
+
+    @property
+    def supported_features(self):
+        # The X Platform launcher is the only supported apply path for this
+        # component, even when a legacy config entry still points to port 3099.
+        return UpdateEntityFeature(0) if self._is_x_entities else UpdateEntityFeature.INSTALL
+
+    @property
+    def should_poll(self):
+        return self._is_x_entities
+
+    async def async_update(self):
+        if self._is_x_entities:
+            self._installed_component, self._staged_component = await self.hass.async_add_executor_job(
+                self._read_component_versions
+            )
+
+    def _read_component_versions(self):
+        installed = self._manifest_version(self._integration_path / "manifest.json")
+        staged = self._integration_path / "new_version"
+        candidate = None
+        if not staged.is_symlink() and (staged / ".x-platform-stage").is_file():
+            candidate = self._manifest_version(staged / "manifest.json")
+        return installed, candidate if installed and candidate and candidate > installed else None
+
+    @staticmethod
+    def _version_label(version):
+        return ".".join(map(str, version)) if version else None
+
+    @property
     def installed_version(self):
-        if self.data.get("domain") == DOMAIN:
-            return self._manifest_version(self._integration_path / "manifest.json") or self.data.get("installed_version", "unknown")
+        if self._is_x_entities:
+            return self._version_label(self._installed_component)
         return self.data.get("installed_version", "unknown")
 
     @property
     def latest_version(self):
-        if self.data.get("domain") == DOMAIN:
-            return self._manifest_version(self._integration_path / "new_version" / "manifest.json") or self.installed_version
+        if self._is_x_entities:
+            return self._version_label(self._staged_component) or self.installed_version
         return self.data.get("latest_version", self.installed_version)
 
     @property
@@ -89,12 +118,25 @@ class ManagedIntegrationUpdateEntity(UpdateEntity):
     @staticmethod
     def _manifest_version(path):
         try:
-            return str(json.loads(path.read_text(encoding="utf-8")).get("version") or "")
-        except (OSError, ValueError, TypeError):
-            return ""
+            if path.is_symlink():
+                return None
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(manifest, dict) or manifest.get("domain") != DOMAIN:
+                return None
+            version = manifest.get("version")
+            if not isinstance(version, str):
+                return None
+            parts = version.split(".")
+            if len(parts) == 3 and all(part.isascii() and part.isdecimal() and len(part) <= 12 for part in parts):
+                return tuple(map(int, parts))
+        except (OSError, ValueError):
+            pass
+        return None
 
     @property
     def release_summary(self):
+        if self._is_x_entities:
+            return "Open X Platform and choose Install X Entities update. Restart Home Assistant afterwards."
         return f"Managed by X Platform · {self.data.get('domain', '')}"
 
     @property
@@ -108,6 +150,8 @@ class ManagedIntegrationUpdateEntity(UpdateEntity):
         self.async_on_remove(lambda: entities.remove(self) if self in entities else None)
 
     async def async_install(self, version, backup, **kwargs):
+        if self._is_x_entities:
+            raise HomeAssistantError("Install X Entities updates in the X Platform launcher.")
         session = self.hass.data[DOMAIN]["_runtime"]["session"]
         url = f"http://{self.entry.data['host']}:{self.entry.data['port']}/api/integrations/update"
         integration_id = self.integration_id

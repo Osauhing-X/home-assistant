@@ -124,26 +124,53 @@ def install_component(source, ha_config, enabled=True, lock_path=None, *, apply_
         next_version = destination / "new_version"
         if next_version.is_symlink() or (next_version.exists() and not next_version.is_dir()):
             return "conflict"
+        legacy_candidate = False
         if next_version.is_dir():
             try:
-                if component_version(next_version) >= available:
+                staged_version = component_version(next_version)
+                marker = next_version / ".x-platform-stage"
+                trusted_stage = marker.is_file() and not marker.is_symlink()
+                if trusted_stage and staged_version >= available:
                     return "staged"
-                if not (next_version / ".x-platform-stage").is_file():
-                    return "conflict"
+                if not trusted_stage:
+                    # An older installer could leave an unmarked 3.1.0 next
+                    # to 3.0.x. Preserve that directory, but never trust it as
+                    # the source of the new update. Unknown stages need review.
+                    legacy_candidate = (
+                        not marker.exists() and not marker.is_symlink()
+                        and current[:2] == (3, 0)
+                        and staged_version == (3, 1, 0)
+                        and available >= (3, 1, 1)
+                    )
+                    if not legacy_candidate:
+                        return "conflict"
             except (OSError, ValueError):
                 return "conflict"
         with tempfile.TemporaryDirectory(prefix=".x-platform-stage-", dir=destination) as tmp:
             staged = Path(tmp) / DOMAIN
             previous = Path(tmp) / "previous"
+            archive = None
             copy_component(source, staged)
             (staged / ".x-platform-stage").touch()
-            if next_version.is_dir():
-                next_version.rename(previous)
+            if legacy_candidate:
+                # The archive is on the same filesystem as the component. A
+                # rename preserves even untrusted contents without traversing
+                # or reading them. Only the new bundled copy becomes installable.
+                archives = components / ".x-platform-legacy-stages"
+                archives.mkdir(mode=0o700, exist_ok=True)
+                if archives.is_symlink() or not archives.is_dir():
+                    return "conflict"
+                archive = Path(tempfile.mkdtemp(prefix="3.1.0-", dir=archives))
+                previous = archive / DOMAIN
             try:
+                if next_version.is_dir():
+                    next_version.rename(previous)
                 staged.rename(next_version)
             except OSError:
                 if previous.exists():
                     previous.rename(next_version)
+                if archive is not None:
+                    archive.rmdir()
                 raise
         return "staged"
 
