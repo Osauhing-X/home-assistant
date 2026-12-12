@@ -6,4 +6,6 @@ X Platform copies **custom_components/extaas_com** into Home Assistant's custom_
 
 Confirm the discovered X Platform entry under Settings → Devices & services, or add **X Entities** manually and choose workspace-core. Enter your HA host/LAN address and Workspace's mapped port (default 3010). Setup checks the exact Workspace /health response without redirects. The integration creates a read-only connectivity sensor. It does not expose Core administrator sessions, install packages or use the retired X update API. Legacy node entries retain their existing protocol; the stable HA domain extaas_com and stored entity IDs are retained.
 
+If X Entities is already installed, X Platform stages newer releases without replacing the running component. Open **X Platform** and choose **Install X Entities update** when you are ready; then restart Home Assistant. The legacy Home Assistant update tile is informational for X Entities and does not call the retired update endpoint. Existing config entries and entity IDs are retained.
+
 Dynamic entity publishing to /api/extaas_com now requires normal Home Assistant API authentication. Old anonymous publisher examples are retired. Application entity/action migration and live HA/Supervisor acceptance remain separate checks; this package does not claim complete old X bridge parity.

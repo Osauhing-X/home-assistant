@@ -12,7 +12,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 import shutil
 import tempfile
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
+from secrets import compare_digest, token_urlsafe
 
 DOMAIN = "extaas_com"
 REPOSITORY = "https://github.com/Osauhing-X/home-assistant"
@@ -31,7 +32,7 @@ STATES = {
 INGRESS_GATEWAY = "172.30.32.2"
 MESSAGES = {
     "installed": "X Entities files installed. Restart Home Assistant, then add X Entities under Devices & services if it is not already configured.",
-    "staged": "A newer X Entities version is ready. To apply it, enable Apply X Entities updates in the X Platform configuration and restart X Platform.",
+    "staged": "A newer X Entities version is ready. Install it when you are ready, then restart Home Assistant.",
     "updated": "X Entities was updated and the previous version was backed up. Restart Home Assistant to load the new version.",
     "present": "X Entities files already exist. Existing files were not changed.",
     "disabled": "Automatic installation is disabled. Existing X Entities files were not changed.",
@@ -64,7 +65,7 @@ def copy_component(source, target):
     ))
 
 
-def install_component(source, ha_config, enabled=True, lock_path=None, *, apply_updates=False, backup_dir=None):
+def install_component(source, ha_config, enabled=True, lock_path=None, *, apply_updates=False, backup_dir=None, allow_initial_install=True, expected_version=None):
     """Populate an absent destination, or stage/apply only a newer bundled version."""
     if not enabled:
         return "disabled"
@@ -75,14 +76,20 @@ def install_component(source, ha_config, enabled=True, lock_path=None, *, apply_
     if components.is_symlink() or not components.is_dir():
         raise ValueError("The custom_components path is not a normal directory.")
     destination = components / DOMAIN
-    available = component_version(source)
-    if not (source / "__init__.py").is_file():
-        raise ValueError("The bundled X Entities component has no entry point.")
     with (lock_path or ha_config / ".x-platform-entities.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        if expected_version is not None and not (source / ".x-platform-stage").is_file():
+            raise ValueError("The selected X Entities update is no longer staged.")
+        available = component_version(source)
+        if expected_version is not None and ".".join(map(str, available)) != expected_version:
+            raise ValueError("The staged version changed. Reload and review it again.")
+        if not (source / "__init__.py").is_file():
+            raise ValueError("The X Entities component has no entry point.")
         if destination.is_symlink() or (destination.exists() and not destination.is_dir()):
             return "conflict"
         if not destination.exists():
+            if not allow_initial_install:
+                return "conflict"
             with tempfile.TemporaryDirectory(prefix=".x-platform-", dir=components) as tmp:
                 staged = Path(tmp) / DOMAIN
                 copy_component(source, staged)
@@ -117,26 +124,53 @@ def install_component(source, ha_config, enabled=True, lock_path=None, *, apply_
         next_version = destination / "new_version"
         if next_version.is_symlink() or (next_version.exists() and not next_version.is_dir()):
             return "conflict"
+        legacy_candidate = False
         if next_version.is_dir():
             try:
-                if component_version(next_version) >= available:
+                staged_version = component_version(next_version)
+                marker = next_version / ".x-platform-stage"
+                trusted_stage = marker.is_file() and not marker.is_symlink()
+                if trusted_stage and staged_version >= available:
                     return "staged"
-                if not (next_version / ".x-platform-stage").is_file():
-                    return "conflict"
+                if not trusted_stage:
+                    # An older installer could leave an unmarked 3.1.0 next
+                    # to 3.0.x. Preserve that directory, but never trust it as
+                    # the source of the new update. Unknown stages need review.
+                    legacy_candidate = (
+                        not marker.exists() and not marker.is_symlink()
+                        and current[:2] == (3, 0)
+                        and staged_version == (3, 1, 0)
+                        and available >= (3, 1, 1)
+                    )
+                    if not legacy_candidate:
+                        return "conflict"
             except (OSError, ValueError):
                 return "conflict"
         with tempfile.TemporaryDirectory(prefix=".x-platform-stage-", dir=destination) as tmp:
             staged = Path(tmp) / DOMAIN
             previous = Path(tmp) / "previous"
+            archive = None
             copy_component(source, staged)
             (staged / ".x-platform-stage").touch()
-            if next_version.is_dir():
-                next_version.rename(previous)
+            if legacy_candidate:
+                # The archive is on the same filesystem as the component. A
+                # rename preserves even untrusted contents without traversing
+                # or reading them. Only the new bundled copy becomes installable.
+                archives = components / ".x-platform-legacy-stages"
+                archives.mkdir(mode=0o700, exist_ok=True)
+                if archives.is_symlink() or not archives.is_dir():
+                    return "conflict"
+                archive = Path(tempfile.mkdtemp(prefix="3.1.0-", dir=archives))
+                previous = archive / DOMAIN
             try:
+                if next_version.is_dir():
+                    next_version.rename(previous)
                 staged.rename(next_version)
             except OSError:
                 if previous.exists():
                     previous.rename(next_version)
+                if archive is not None:
+                    archive.rmdir()
                 raise
         return "staged"
 
@@ -166,13 +200,10 @@ def private_ipv4(value):
     return str(addr) if any(addr in network for network in LAN_NETWORKS) else None
 
 
-def workspace_link(headers, port, override=""):
-    """Build only a private-IP URL from the ingress peer's local host or an explicit IP."""
+def workspace_link(headers, port):
+    """Build only a private-IP URL from the ingress peer's local host."""
     if type(port) is not int or not 1 <= port <= 65535:
         return ""
-    if override:
-        address = private_ipv4(override)
-        return f"http://{address}:{port}/login" if address else ""
     candidates = [headers.get("Referer", ""), "//" + headers.get("Host", "")]
     for value in candidates:
         try:
@@ -196,11 +227,13 @@ def workspace_link(headers, port, override=""):
     return ""
 
 
-def html_page(status, installed="—", available="—", core_status="Starting Workspace Core…", core_url=""):
+def html_page(status, installed="—", available="—", core_status="Starting Workspace Core…", core_url="", update_token="", notice="", *, core_details=None, core_update_token=""):
     app = Path(__file__).parent
     template = app / "launcher.html"
     if not template.is_file():
         template = app / "web/dist/launcher.html"
+    details = core_details or {}
+    candidate = details.get("candidate") if core_update_token else None
     values = {
         "STATUS": MESSAGES[status],
         "STATE": STATES[status],
@@ -211,6 +244,18 @@ def html_page(status, installed="—", available="—", core_status="Starting Wo
         "CORE_LINK_DISPLAY": "inline-flex" if core_url else "none",
         "CORE_HINT_DISPLAY": "none" if core_url else "block",
         "SETTINGS_URL": SETTINGS_URL,
+        "UPDATE_TOKEN": update_token,
+        "UPDATE_DISPLAY": "inline-flex" if update_token else "none",
+        "UPDATE_NOTICE": notice,
+        "CORE_INSTALLED": details.get("installed", "Not recorded"),
+        "CORE_AVAILABLE": details.get("available", "Not verified"),
+        "CORE_PHASE": details.get("status", "Starting"),
+        "CORE_NOTICE": details.get("hint", ""),
+        "CORE_UPDATE_DISPLAY": "inline-block" if candidate else "none",
+        "CORE_UPDATE_TOKEN": core_update_token if candidate else "",
+        "CORE_CURRENT_REVISION": details.get("current", "") if candidate else "",
+        "CORE_TARGET_REVISION": candidate["target_revision"] if candidate else "",
+        "CORE_RELEASE_DIGEST": candidate["digest"] if candidate else "",
     }
     return re.sub(
         r"__X_PLATFORM_([A-Z_]+)__",
@@ -220,9 +265,60 @@ def html_page(status, installed="—", available="—", core_status="Starting Wo
 
 
 def handler_for(status, installed="—", available="—", core_status=lambda: "Starting Workspace Core…",
-                core_link=lambda headers: ""):
+                core_link=lambda headers: "", *, versions=None, apply=None, core_summary=None, core_apply=None):
+    token = token_urlsafe(32)
+    core_token = token_urlsafe(32)
 
     class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            if self.client_address[0] != INGRESS_GATEWAY or (apply is None and core_apply is None):
+                self.send_error(403)
+                return
+            if urlsplit(self.path).path not in ("/", ""):
+                self.send_error(404)
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 1 <= length <= 2048 or self.headers.get_content_type() != "application/x-www-form-urlencoded":
+                    self.send_error(400)
+                    return
+                self.connection.settimeout(3)
+                params = parse_qs(self.rfile.read(length).decode("ascii"), max_num_fields=6, strict_parsing=True)
+                if any(len(values) != 1 for values in params.values()):
+                    self.send_error(400)
+                    return
+                if "workspace_action" in params:
+                    self.apply_workspace_update(params)
+                    return
+                given, version = params["token"][0], params["version"][0]
+                if (apply is None or set(params) != {"token", "version"} or
+                        not compare_digest(given, token) or not re.fullmatch(r"[0-9]{1,12}\.[0-9]{1,12}\.[0-9]{1,12}", version)):
+                    self.send_error(403)
+                    return
+            except (OSError, ValueError, KeyError, TypeError):
+                self.send_error(400)
+                return
+            try:
+                result = apply(version)
+                if result != "updated":
+                    raise ValueError("The update could not be applied.")
+                self.send_launcher("Restart Home Assistant to load the new version.", status_override="updated")
+            except (OSError, ValueError):
+                self.send_launcher("Update not applied. Reload to review the available version; check the X Platform log if it still fails.", code=409)
+
+        def apply_workspace_update(self, params):
+            required = {"workspace_action", "token", "current", "target", "digest", "backup"}
+            if (core_apply is None or set(params) != required or params["workspace_action"] != ["update"]
+                    or not compare_digest(params["token"][0], core_token)):
+                self.send_error(403)
+                return
+            try:
+                core_apply(params["current"][0], params["target"][0], params["digest"][0], params["backup"] == ["yes"])
+            except (OSError, ValueError):
+                self.send_launcher(code=409, core_notice="Update not started. Check the release and confirm that you have a backup.")
+                return
+            self.send_launcher(code=202, core_notice="Update requested. X Platform may go offline during the rebuild.")
+
         def do_GET(self):
             if self.client_address[0] != INGRESS_GATEWAY:
                 self.send_error(403)
@@ -230,13 +326,24 @@ def handler_for(status, installed="—", available="—", core_status=lambda: "S
             if urlsplit(self.path).path not in ("/", ""):
                 self.send_error(404)
                 return
-            page = html_page(status, installed, available, core_status(), core_link(self.headers))
-            self.send_response(200)
+            self.send_launcher(check_core=urlsplit(self.path).query == "workspace_check=1")
+
+        def send_launcher(self, notice="", code=200, status_override=None, *, check_core=False, core_notice=""):
+            phase, current, next_version = versions() if versions else (status, installed, available)
+            if status_override:
+                phase = status_override
+            details = core_summary(check_core) if core_summary else {}
+            if core_notice:
+                details = {**details, "hint": core_notice}
+            page = html_page(phase, current, next_version, core_status(), core_link(self.headers),
+                             token if phase == "staged" and apply is not None else "", notice,
+                             core_details=details, core_update_token=core_token if core_apply else "")
+            self.send_response(code)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(page)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
+            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'")
             self.end_headers()
             self.wfile.write(page)
     return Handler
@@ -248,8 +355,6 @@ def prepare_components():
         status = install_component(
             Path(__file__).with_name(DOMAIN), Path("/homeassistant"),
             options.get("install_x_entities", True) is True, Path("/data/x-entities-install.lock"),
-            apply_updates=options.get("apply_x_entities_updates", False) is True,
-            backup_dir=Path("/data/x-entities-backups"),
         )
     except (OSError, ValueError, AttributeError) as error:
         print(f"X Entities installation failed: {error}")

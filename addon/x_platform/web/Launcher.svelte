@@ -1,5 +1,5 @@
 <script>
-  let { status, state, installed, available, coreStatus, coreUrl, coreLinkDisplay, coreHintDisplay, settingsUrl, demo = false } = $props();
+  let { status, state, installed, available, coreStatus, coreUrl, coreLinkDisplay, coreHintDisplay, updateToken, updateDisplay, updateNotice, coreInstalled, coreAvailable, corePhase, coreNotice, coreUpdateDisplay, coreUpdateToken, coreCurrent, coreTarget, coreDigest, demo = false } = $props();
 </script>
 
 <main class="platform">
@@ -12,14 +12,15 @@
     <div class="platform-card-body">
       <h2 id="entities">X Entities</h2>
       <p>{status}</p>
-      <div class="flex _wrap _space _center_y gap">
-        {#if demo}
-          <button type="button" disabled>Manage X Entities</button>
-        {:else}
-          <a class="_button" href={settingsUrl} target="_blank" rel="noopener noreferrer">Manage X Entities</a>
-        {/if}
-        <small>Updates back up the current version first.</small>
-      </div>
+      <p role="status">{updateNotice}</p>
+      {#if !demo}
+        <form method="post" style:display={updateDisplay}>
+          <input type="hidden" name="token" value={updateToken} />
+          <input type="hidden" name="version" value={available} />
+          <button type="submit">Install X Entities update</button>
+        </form>
+      {/if}
+      <small>Updates back up the current version first.</small>
       {#if !demo}<a href="/config/integrations/dashboard" target="_blank" rel="noopener noreferrer">Open Home Assistant integrations</a>{/if}
     </div>
     <dl class="entities-facts">
@@ -31,33 +32,42 @@
 
   <section class="platform-card" aria-labelledby="workspace">
     <div class="platform-card-body">
-      <h2 id="workspace">Workspace Core</h2>
+      <div class="workspace-heading">
+        <h2 id="workspace">Workspace Core</h2>
+        <form method="get">
+          <button type="submit" name="workspace_check" value="1" disabled={demo}>Check for updates</button>
+        </form>
+      </div>
       <p>{coreStatus}</p>
-      <dl class="workspace-image"><dt>Image</dt><dd><code>ghcr.io/osauhing-x/workspace-core:latest</code></dd></dl>
-      {#if demo}
-        <button type="button" disabled>Open Workspace Core</button>
-      {:else}
-        <a class="_button" href={coreUrl} target="_blank" rel="noopener noreferrer" style:display={coreLinkDisplay}>Open Workspace Core</a>
-        <small style:display={coreHintDisplay}>When Core is running, check the mapped port and the optional Workspace LAN IP in <a href={settingsUrl} target="_blank" rel="noopener noreferrer">X Platform settings</a> if no local link is shown.</small>
+      <p role="status">{coreNotice}</p>
+      <div class="workspace-actions">
+        <a href="https://workspace.oux.ee/" target="_blank" rel="noopener noreferrer">workspace.oux.ee</a>
+        {#if !demo}
+          <a class="_button" href={coreUrl} target="_blank" rel="noopener noreferrer" style:display={coreLinkDisplay}>Open Workspace Core</a>
+        {/if}
+      </div>
+      {#if !demo}
+        <small style:display={coreHintDisplay}>If Core is running but there is no Open link, open Home Assistant using its local IP address and return to X Platform.</small>
+        <details class="workspace-update" style:display={coreUpdateDisplay}>
+          <summary>Update</summary>
+          <form method="post">
+            <p>Home Assistant will rebuild X Platform to pull the official Workspace Core image. Workspace will be unavailable during the rebuild. Finish any active Workspace jobs, save your work, and back up X Platform and Workspace data first. The rebuild does not make a backup or restore the previous image if it fails.</p>
+            <input type="hidden" name="workspace_action" value="update" />
+            <input type="hidden" name="token" value={coreUpdateToken} />
+            <input type="hidden" name="current" value={coreCurrent} />
+            <input type="hidden" name="target" value={coreTarget} />
+            <input type="hidden" name="digest" value={coreDigest} />
+            <label><input type="checkbox" name="backup" value="yes" required /> I have backed up my data.</label>
+            <button type="submit">Update Workspace Core</button>
+          </form>
+        </details>
       {/if}
     </div>
-
-    <details class="data-bridge">
-      <summary>Data bridge</summary>
-      <div class="bridge-body oux-stack gap _2">
-        <p>Workspace will be able to request Home Assistant data after you approve a connection.</p>
-        <div class="bridge-box flex _wrap _center_y gap" aria-label="Connection path">
-          <strong>Workspace</strong><span aria-hidden="true">→</span>
-          <strong>X Platform</strong><span aria-hidden="true">→</span>
-          <strong>Home Assistant</strong>
-        </div>
-        <div class="bridge-box">
-          <h3>Set up from Workspace</h3>
-          <p>In Workspace, install Connect. The planned flow uses local discovery to suggest the Home Assistant integration. After installing it, review and approve the connection in Workspace.</p>
-          <small>This add-on version does not establish a data connection.</small>
-        </div>
-      </div>
-    </details>
+    <dl class="entities-facts">
+      <div><dt>Installed</dt><dd>{coreInstalled}</dd></div>
+      <div><dt>Available</dt><dd>{coreAvailable}</dd></div>
+      <div><dt>Status</dt><dd>{corePhase}</dd></div>
+    </dl>
   </section>
   {#if demo}<small>This preview does not install or update anything.</small>{/if}
 </main>
