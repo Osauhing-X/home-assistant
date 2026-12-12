@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.1.4
+
+- Separate the Workspace introduction and website link from version information and update controls.
+- Give X Entities the same clearer layout. Update behavior is unchanged.
+
 ## 3.1.3
 
 - Show the installed and available Workspace builds and their status. An explicit, confirmed update asks Home Assistant to rebuild the app.
