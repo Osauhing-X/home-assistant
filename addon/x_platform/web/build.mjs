@@ -24,8 +24,8 @@ try {
   };
   const dist = join(here, 'dist');
   await mkdir(dist, { recursive: true });
-  await writeFile(join(dist, 'launcher.html'), page({ status: '__X_PLATFORM_STATUS__', coreStatus: '__X_PLATFORM_CORE_STATUS__', coreUrl: '__X_PLATFORM_CORE_URL__', coreLinkDisplay: '__X_PLATFORM_CORE_LINK_DISPLAY__', coreHintDisplay: '__X_PLATFORM_CORE_HINT_DISPLAY__', settingsUrl: '__X_PLATFORM_SETTINGS_URL__', state: '__X_PLATFORM_STATE__', installed: '__X_PLATFORM_INSTALLED__', available: '__X_PLATFORM_AVAILABLE__' }));
-  await writeFile(join(dist, 'X-Platform-preview.html'), page({ demo: true, coreStatus: 'Workspace Core runs inside X Platform.', status: 'A newer X Entities version is ready. Enable Apply X Entities updates in X Platform configuration, then restart X Platform.', state: 'Update ready', installed: '3.0.0', available: '3.1.0' }));
+  await writeFile(join(dist, 'launcher.html'), page({ status: '__X_PLATFORM_STATUS__', coreStatus: '__X_PLATFORM_CORE_STATUS__', coreUrl: '__X_PLATFORM_CORE_URL__', coreLinkDisplay: '__X_PLATFORM_CORE_LINK_DISPLAY__', coreHintDisplay: '__X_PLATFORM_CORE_HINT_DISPLAY__', settingsUrl: '__X_PLATFORM_SETTINGS_URL__', state: '__X_PLATFORM_STATE__', installed: '__X_PLATFORM_INSTALLED__', available: '__X_PLATFORM_AVAILABLE__', updateToken: '__X_PLATFORM_UPDATE_TOKEN__', updateDisplay: '__X_PLATFORM_UPDATE_DISPLAY__', updateNotice: '__X_PLATFORM_UPDATE_NOTICE__' }));
+  await writeFile(join(dist, 'X-Platform-preview.html'), page({ demo: true, coreStatus: 'Workspace Core runs inside X Platform.', status: 'A newer X Entities version is ready to install.', state: 'Update ready', installed: '3.0.0', available: '3.1.0' }));
 } finally {
   await rm(temp, { recursive: true, force: true });
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.1.3
+
+- Check for newer X Entities versions once per day; stage without applying.
+- An explicit launcher action installs the reviewed version with a backup. Restart Home Assistant manually.
+
 ## 3.1.2
 
 - Remove the manual Workspace LAN IP setting; the launcher detects the address automatically.

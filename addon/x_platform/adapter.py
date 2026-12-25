@@ -12,7 +12,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 import shutil
 import tempfile
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
+from secrets import compare_digest, token_urlsafe
 
 DOMAIN = "extaas_com"
 REPOSITORY = "https://github.com/Osauhing-X/home-assistant"
@@ -31,7 +32,7 @@ STATES = {
 INGRESS_GATEWAY = "172.30.32.2"
 MESSAGES = {
     "installed": "X Entities files installed. Restart Home Assistant, then add X Entities under Devices & services if it is not already configured.",
-    "staged": "A newer X Entities version is ready. To apply it, enable Apply X Entities updates in the X Platform configuration and restart X Platform.",
+    "staged": "A newer X Entities version is ready. Install it when you are ready, then restart Home Assistant.",
     "updated": "X Entities was updated and the previous version was backed up. Restart Home Assistant to load the new version.",
     "present": "X Entities files already exist. Existing files were not changed.",
     "disabled": "Automatic installation is disabled. Existing X Entities files were not changed.",
@@ -64,7 +65,7 @@ def copy_component(source, target):
     ))
 
 
-def install_component(source, ha_config, enabled=True, lock_path=None, *, apply_updates=False, backup_dir=None):
+def install_component(source, ha_config, enabled=True, lock_path=None, *, apply_updates=False, backup_dir=None, allow_initial_install=True, expected_version=None):
     """Populate an absent destination, or stage/apply only a newer bundled version."""
     if not enabled:
         return "disabled"
@@ -75,14 +76,20 @@ def install_component(source, ha_config, enabled=True, lock_path=None, *, apply_
     if components.is_symlink() or not components.is_dir():
         raise ValueError("The custom_components path is not a normal directory.")
     destination = components / DOMAIN
-    available = component_version(source)
-    if not (source / "__init__.py").is_file():
-        raise ValueError("The bundled X Entities component has no entry point.")
     with (lock_path or ha_config / ".x-platform-entities.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        if expected_version is not None and not (source / ".x-platform-stage").is_file():
+            raise ValueError("The selected X Entities update is no longer staged.")
+        available = component_version(source)
+        if expected_version is not None and ".".join(map(str, available)) != expected_version:
+            raise ValueError("The staged version changed. Reload and review it again.")
+        if not (source / "__init__.py").is_file():
+            raise ValueError("The X Entities component has no entry point.")
         if destination.is_symlink() or (destination.exists() and not destination.is_dir()):
             return "conflict"
         if not destination.exists():
+            if not allow_initial_install:
+                return "conflict"
             with tempfile.TemporaryDirectory(prefix=".x-platform-", dir=components) as tmp:
                 staged = Path(tmp) / DOMAIN
                 copy_component(source, staged)
@@ -193,7 +200,7 @@ def workspace_link(headers, port):
     return ""
 
 
-def html_page(status, installed="—", available="—", core_status="Starting Workspace Core…", core_url=""):
+def html_page(status, installed="—", available="—", core_status="Starting Workspace Core…", core_url="", update_token="", notice=""):
     app = Path(__file__).parent
     template = app / "launcher.html"
     if not template.is_file():
@@ -208,6 +215,9 @@ def html_page(status, installed="—", available="—", core_status="Starting Wo
         "CORE_LINK_DISPLAY": "inline-flex" if core_url else "none",
         "CORE_HINT_DISPLAY": "none" if core_url else "block",
         "SETTINGS_URL": SETTINGS_URL,
+        "UPDATE_TOKEN": update_token,
+        "UPDATE_DISPLAY": "inline-flex" if update_token else "none",
+        "UPDATE_NOTICE": notice,
     }
     return re.sub(
         r"__X_PLATFORM_([A-Z_]+)__",
@@ -217,9 +227,39 @@ def html_page(status, installed="—", available="—", core_status="Starting Wo
 
 
 def handler_for(status, installed="—", available="—", core_status=lambda: "Starting Workspace Core…",
-                core_link=lambda headers: ""):
+                core_link=lambda headers: "", *, versions=None, apply=None):
+    token = token_urlsafe(32)
 
     class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            if self.client_address[0] != INGRESS_GATEWAY or apply is None:
+                self.send_error(403)
+                return
+            if urlsplit(self.path).path not in ("/", ""):
+                self.send_error(404)
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 1 <= length <= 2048 or self.headers.get_content_type() != "application/x-www-form-urlencoded":
+                    self.send_error(400)
+                    return
+                self.connection.settimeout(3)
+                params = parse_qs(self.rfile.read(length).decode("ascii"), max_num_fields=2, strict_parsing=True)
+                given, version = params["token"][0], params["version"][0]
+                if not compare_digest(given, token) or not re.fullmatch(r"[0-9]{1,12}\.[0-9]{1,12}\.[0-9]{1,12}", version):
+                    self.send_error(403)
+                    return
+            except (OSError, ValueError, KeyError, TypeError):
+                self.send_error(400)
+                return
+            try:
+                result = apply(version)
+                if result != "updated":
+                    raise ValueError("The update could not be applied.")
+                self.send_launcher("Restart Home Assistant to load the new version.", status_override="updated")
+            except (OSError, ValueError):
+                self.send_launcher("Update not applied. Reload to review the available version; check the X Platform log if it still fails.", code=409)
+
         def do_GET(self):
             if self.client_address[0] != INGRESS_GATEWAY:
                 self.send_error(403)
@@ -227,13 +267,20 @@ def handler_for(status, installed="—", available="—", core_status=lambda: "S
             if urlsplit(self.path).path not in ("/", ""):
                 self.send_error(404)
                 return
-            page = html_page(status, installed, available, core_status(), core_link(self.headers))
-            self.send_response(200)
+            self.send_launcher()
+
+        def send_launcher(self, notice="", code=200, status_override=None):
+            phase, current, next_version = versions() if versions else (status, installed, available)
+            if status_override:
+                phase = status_override
+            page = html_page(phase, current, next_version, core_status(), core_link(self.headers),
+                             token if phase == "staged" and apply is not None else "", notice)
+            self.send_response(code)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(page)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
+            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'")
             self.end_headers()
             self.wfile.write(page)
     return Handler
@@ -245,8 +292,6 @@ def prepare_components():
         status = install_component(
             Path(__file__).with_name(DOMAIN), Path("/homeassistant"),
             options.get("install_x_entities", True) is True, Path("/data/x-entities-install.lock"),
-            apply_updates=options.get("apply_x_entities_updates", False) is True,
-            backup_dir=Path("/data/x-entities-backups"),
         )
     except (OSError, ValueError, AttributeError) as error:
         print(f"X Entities installation failed: {error}")
