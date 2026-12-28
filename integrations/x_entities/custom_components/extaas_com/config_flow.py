@@ -4,7 +4,7 @@ import asyncio
 import aiohttp
 import json
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from .workspace_health import workspace_health_url, is_workspace_health
+from .workspace_health import workspace_health_url, async_workspace_health
 import voluptuous as vol
 
 from homeassistant import config_entries
@@ -25,12 +25,9 @@ class ExtaasConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._data = {}
 
     async def _verify_core(self, host, port):
-        url = workspace_health_url(host, port)
         session = async_get_clientsession(self.hass)
-        async with session.get(url, timeout=5, allow_redirects=False) as response:
-            body = await response.content.read(4097)
-            if response.status != 200 or len(body) > 4096 or not is_workspace_health(json.loads(body)):
-                raise ValueError("Not a Workspace Core health response")
+        if not await async_workspace_health(session, host, port, timeout=5):
+            raise ValueError("Not a Workspace Core health response")
 
     async def async_step_hassio(self, discovery_info: HassioServiceInfo):
         """Offer the X Platform installation without silently creating an entry."""
@@ -83,7 +80,7 @@ class ExtaasConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema({
                 vol.Required("service_name", default="Workspace Core"): str,
                 vol.Required("host", default=""): str,
-                vol.Required("port", default=3010): vol.All(int, vol.Range(min=1, max=65535)),
+                vol.Required("port", default=3012): vol.All(int, vol.Range(min=1, max=65535)),
                 vol.Required("protocol", default="workspace-core"): vol.In(["workspace-core", "legacy-node"]),
             }),
         )

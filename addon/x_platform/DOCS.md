@@ -4,6 +4,12 @@ Install and start **X Platform**. Core starts inside the app, using the official
 
 The launcher installs X Entities under `custom_components/extaas_com` without editing `configuration.yaml`, creating an integration entry or restarting Home Assistant. Restart Home Assistant after the initial copy. In **Settings → Devices & services**, accept the discovered **X Platform**, or add **X Entities** manually. The Supervisor offers discovery with the app hostname and internal port 3000. No entity data or credentials are sent by discovery. Before a user confirms, no integration entry is created. Existing compatible device discovery via Zeroconf remains available.
 
+## Remove or reinstall Workspace Core
+
+To remove the embedded Workspace instance while retaining X Platform and X Entities, open **Remove** on the Workspace Core card and confirm. Save work and finish active jobs before stopping Core. The launcher records removal persistently in X Platform's private storage, disables the updater and stops the entire managed Workspace process session. It allows up to 40 seconds for graceful shutdown before a bounded forced cleanup. If cleanup cannot be verified, the launcher shows **Removal pending**; retry Remove before reinstalling. Restarts and rebuilds do not start a removed Core. The Core port is no longer served and X Entities reports Workspace offline on the next health poll.
+
+The official image's bundled files remain part of X Platform, so this does not reclaim the image's disk space or erase Workspace data. Choose **Install Workspace Core** to start Core again from the bundled image and reuse the preserved data. The launcher will not remove or reinstall while a Core rebuild is pending. No Home Assistant entities, configuration, integration entries or saved Workspace data are deleted.
+
 ## Updates
 
 X Platform checks the public X Entities source once every 24 hours while it is running. It stages a newer version next to the installed one without changing the running integration. Open X Platform, review Installed and Available, and choose **Install X Entities update**. Then restart Home Assistant when convenient. The previous component files are backed up in `/data/x-entities-backups`. There is no automatic install or restart. Offline checks leave the current version and any staged update intact.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.1.5
+
+- Add an explicit, confirmed Workspace Core removal and reinstall action. Removal verifies that all managed Core process groups have stopped, survives app restart/rebuild and retains Workspace data and X Entities. An unverified cleanup remains pending and blocks reinstall.
+- Include X Entities 3.1.2 with bounded Workspace JSON health checks and recovery on the next status poll.
+
 ## 3.1.4
 
 - Separate the Workspace introduction and website link from version information and update controls.

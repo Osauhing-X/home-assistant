@@ -157,6 +157,7 @@ class WorkspaceUpdates:
         self.last_checked = 0
         self.release = None
         self.checked = False
+        self.runtime_enabled = True
         self.record = self.load_record()
         # A previous process may have been stopped by the normal rebuild. Keep
         # its reviewed target and only mark success once this build is healthy.
@@ -225,9 +226,10 @@ class WorkspaceUpdates:
         except (ValueError, KeyError, TypeError):
             return False
 
-    def on_ready(self):
+    def on_ready(self, still_running=lambda: True):
         with self.lock:
-            if self.record["stage"] != "checking" or self.revision != self.record.get("target_revision"):
+            if (not self.runtime_enabled or not still_running() or self.record["stage"] != "checking"
+                    or self.revision != self.record.get("target_revision")):
                 return
             self.record.update(stage="healthy", finished_at=utcnow().isoformat())
             self.save_record()
@@ -235,7 +237,7 @@ class WorkspaceUpdates:
     def public_state(self):
         info = self.status_info()
         with self.lock:
-            return {**self.record, "mode": MODE, "eligible": self.supervisor_route(info),
+            return {**self.record, "mode": MODE, "eligible": self.runtime_enabled and self.supervisor_route(info),
                     "stage": "checking" if self.record["stage"] == "requested" else self.record["stage"]}
 
     def request(self, current, target, digest, backup_confirmed):
@@ -244,6 +246,8 @@ class WorkspaceUpdates:
                 or target == current or not valid(DIGEST, digest) or not self.token):
             raise ValueError("Review the release and confirm that a manual backup exists")
         with self.lock:
+            if not self.runtime_enabled:
+                raise ValueError("Workspace Core is removed.")
             if self.record["stage"] in BUSY:
                 raise ValueError("Workspace Core already has a pending update")
             self.record = {"stage": "requested", "started_at": utcnow().isoformat(),
