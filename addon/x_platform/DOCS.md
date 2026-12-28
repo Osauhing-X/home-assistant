@@ -6,7 +6,7 @@ The launcher installs X Entities under `custom_components/extaas_com` without ed
 
 ## Remove or reinstall Workspace Core
 
-To remove the embedded Workspace instance while retaining X Platform and X Entities, open **Remove** on the Workspace Core card and confirm. Save work and finish active jobs before stopping Core. The launcher stops the Core process, disables its updater and records the removal persistently in X Platform's private storage; restarts and rebuilds do not start a removed Core. The Core port is no longer served and X Entities reports Workspace offline on the next health poll.
+To remove the embedded Workspace instance while retaining X Platform and X Entities, open **Remove** on the Workspace Core card and confirm. Save work and finish active jobs before stopping Core. The launcher records removal persistently in X Platform's private storage, disables the updater and stops the entire managed Workspace process session. It allows up to 40 seconds for graceful shutdown before a bounded forced cleanup. If cleanup cannot be verified, the launcher shows **Removal pending**; retry Remove before reinstalling. Restarts and rebuilds do not start a removed Core. The Core port is no longer served and X Entities reports Workspace offline on the next health poll.
 
 The official image's bundled files remain part of X Platform, so this does not reclaim the image's disk space or erase Workspace data. Choose **Install Workspace Core** to start Core again from the bundled image and reuse the preserved data. The launcher will not remove or reinstall while a Core rebuild is pending. No Home Assistant entities, configuration, integration entries or saved Workspace data are deleted.
 
