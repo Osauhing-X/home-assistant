@@ -8,7 +8,7 @@ import shutil
 import stat
 import socket
 import subprocess
-from threading import Event, Thread
+from threading import Event, Lock, Thread
 from functools import lru_cache
 from time import monotonic, time
 from urllib.error import URLError
@@ -151,12 +151,16 @@ def detect_startup(process, stop, ready, integration_available, on_ready=lambda:
     published = False
     while not stop.is_set() and process.poll() is None:
         if is_ready():
+            if stop.is_set() or process.poll() is not None:
+                return
             if not ready.is_set():
                 try:
                     on_ready()
                 except OSError:
                     print("Could not save Workspace Core update status.")
                 ready.set()
+            if stop.is_set() or process.poll() is not None:
+                return
             if token and integration_available and not published:
                 try:
                     published = publish_discovery(token, socket.gethostname())
@@ -170,9 +174,150 @@ def detect_startup(process, stop, ready, integration_available, on_ready=lambda:
         stop.wait(10)
 
 
+class CoreRuntime:
+    """Manage the embedded instance without touching its dedicated data mount.
+
+    The official image's filesystem remains part of X Platform. A private,
+    persistent marker makes removing the instance survive restarts/rebuilds.
+    Reinstalling reuses the bundled build and preserved Workspace data.
+    """
+
+    def __init__(self, marker, updates, identity, updater, integration_available, shutdown):
+        self.marker = marker
+        self.updates = updates
+        self.identity = identity
+        self.updater = updater
+        self.integration_available = integration_available
+        self.shutdown = shutdown
+        self.lock = Lock()
+        self.process = None
+        self.controller = None
+        self.ready = Event()
+        self.monitor_stop = Event()
+        # A malformed or dangling marker must not silently restart Workspace.
+        self.disabled = marker.is_symlink() or marker.exists()
+        self.updates.runtime_enabled = not self.disabled
+
+    def alive(self):
+        return self.process is not None and self.process.poll() is None
+
+    def _start(self):
+        if self.shutdown.is_set():
+            raise ValueError("X Platform is stopping.")
+        self.ready = Event()
+        self.monitor_stop = Event()
+        self.process = start_core(self.identity, self.updater)
+        try:
+            if self.updater:
+                self.controller = socket_server(CORE_ROOT, self.process, self.updates, CORE_UID, CORE_GID)
+                Thread(target=self.controller.serve_forever, daemon=True).start()
+            process, monitor_stop = self.process, self.monitor_stop
+            Thread(target=detect_startup,
+                   args=(process, monitor_stop, self.ready, self.integration_available,
+                         lambda: self.updates.on_ready(
+                             lambda: not monitor_stop.is_set() and process.poll() is None)),
+                   daemon=True).start()
+        except (OSError, ValueError, KeyError):
+            self._stop()
+            raise
+
+    def _stop(self):
+        self.monitor_stop.set()
+        self.ready.clear()
+        if self.controller is not None:
+            self.controller.shutdown()
+            self.controller.server_close()
+            self.controller = None
+        if self.alive():
+            try:
+                os.killpg(self.process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                self.process.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(self.process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                try:
+                    self.process.wait(timeout=5)
+                except subprocess.TimeoutExpired as error:
+                    raise ValueError("Workspace process did not stop.") from error
+        self.process = None
+
+    def start_initial(self):
+        with self.lock:
+            if not self.disabled:
+                self._start()
+
+    def _sync_parent(self):
+        directory = os.open(self.marker.parent, os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+
+    def change(self, action):
+        # Serialize lifecycle and update requests from both ingress and Core.
+        # The updater acquires its own lock before checking runtime_enabled.
+        with self.lock, self.updates.lock:
+            if self.shutdown.is_set() or self.updates.record["stage"] in {"requested", "installing"}:
+                raise ValueError("Workspace Core has a pending update or X Platform is stopping.")
+            if action == "remove":
+                if not self.disabled:
+                    # Disable durably first, so an interrupted removal cannot
+                    # resurrect the instance on an unexpected add-on restart.
+                    try:
+                        with self.marker.open("x") as marker:
+                            marker.write("removed\n")
+                            marker.flush()
+                            os.fsync(marker.fileno())
+                        self._sync_parent()
+                    finally:
+                        if self.marker.is_symlink() or self.marker.exists():
+                            self.disabled = True
+                            self.updates.runtime_enabled = False
+                self._stop()
+            elif action == "install":
+                if not self.disabled or self.alive():
+                    raise ValueError("Remove the current instance before reinstalling.")
+                if (self.marker.is_symlink() or not self.marker.is_file()
+                        or self.marker.read_text() != "removed\n"):
+                    raise ValueError("The Workspace removal marker needs review.")
+                self._start()
+                try:
+                    self.marker.unlink()
+                    self._sync_parent()
+                except OSError:
+                    self._stop()
+                    # If unlink succeeded but the durability check failed,
+                    # fail closed in this process and try restoring the marker.
+                    if not self.marker.exists():
+                        with self.marker.open("x") as marker:
+                            marker.write("removed\n")
+                    raise
+                self.disabled = False
+                self.updates.runtime_enabled = True
+            else:
+                raise ValueError("Unknown Workspace lifecycle action.")
+
+    def phase(self):
+        with self.lock:
+            if self.disabled:
+                return "Removal pending" if self.alive() else "Not installed"
+            if not self.alive():
+                return "Stopped"
+            return "Running" if self.ready.is_set() and is_ready() else "Starting"
+
+    def close(self):
+        with self.lock:
+            self._stop()
+
+
 def main():
     status, installed, available = prepare_components()
-    stop, ready = Event(), Event()
+    stop = Event()
     config = Path("/homeassistant")
     options = Path("/data/options.json")
     lock = Path("/data/x-entities-install.lock")
@@ -216,7 +361,6 @@ def main():
     if status not in {"disabled", "conflict", "error"}:
         Thread(target=watch_updates, daemon=True).start()
 
-    core = controller = None
     identity = build_identity(BUILD_ID)
     updates = WorkspaceUpdates(identity, Path("/data/workspace-core-update.json"),
                                read_app_info, os.environ.get("SUPERVISOR_TOKEN"), status_info=app_info)
@@ -224,43 +368,50 @@ def main():
         updater = all(identity) and CONTROLLER_MARKER.is_file() and CONTROLLER_MARKER.read_text() == "1\n"
     except OSError:
         updater = False
+    lifecycle = CoreRuntime(Path("/data/workspace-core-removed"), updates, identity, updater,
+                            installed != "—" and status not in {"disabled", "conflict", "error"}, stop)
     try:
-        core = start_core(identity, updater)
-        if updater:
-            controller = socket_server(CORE_ROOT, core, updates, CORE_UID, CORE_GID)
-            Thread(target=controller.serve_forever, daemon=True).start()
+        lifecycle.start_initial()
     except (OSError, ValueError, KeyError) as error:
         print(f"Workspace Core could not start: {error}")
 
     def core_phase():
-        if core is None or core.poll() is not None:
-            return "Stopped"
-        return "Running" if ready.is_set() and is_ready() else "Starting"
+        return lifecycle.phase()
 
     def core_status():
         return {
             "Stopped": "Workspace Core is stopped. Check the X Platform app log.",
             "Running": "Workspace Core is running inside X Platform.",
             "Starting": "Workspace Core is starting or is temporarily unavailable.",
+            "Not installed": "Workspace Core has been removed. The saved Workspace data is retained.",
+            "Removal pending": "Workspace Core could not yet be stopped. Retry removal.",
         }[core_phase()]
 
     def core_summary(force):
+        phase = core_phase()
+        if phase in {"Not installed", "Removal pending"}:
+            return {"installed": "—" if phase == "Not installed" else identity[0][:12] or "Not recorded",
+                    "available": identity[0][:12] or "Embedded build", "status": phase,
+                    "hint": "", "action": "install" if phase == "Not installed" else "remove"}
         candidate = updates.check(force)
         state = updates.public_state()
         stage = state["stage"]
+        with updates.lock:
+            can_remove = updates.record["stage"] not in {"requested", "installing"}
         result = {
             "installed": identity[0][:12] or "Not recorded",
             "current": identity[0],
             "available": candidate["target_revision"][:12] if candidate else
                          ("Not verified" if updates.last_checked else "Not checked"),
-            "status": core_phase(),
+            "status": phase,
+            "action": "remove" if can_remove else "",
             "hint": "",
             "candidate": candidate if updates.newer(candidate) and state["eligible"] and stage not in
                          {"checking", "installing"} else None,
         }
         if stage in {"checking", "installing"}:
             result["hint"] = "Home Assistant is checking or rebuilding X Platform. Return here after it restarts."
-        elif stage == "healthy":
+        elif stage == "healthy" and phase == "Running":
             result["hint"] = "The reviewed Workspace Core build is running."
         elif stage in {"failed", "interrupted", "blocked"}:
             result["hint"] = "The last update was not verified. Check the X Platform app log before trying again."
@@ -279,10 +430,6 @@ def main():
             return ""
         return workspace_link(headers, mapped_core_port())
 
-    if core is not None:
-        Thread(target=detect_startup, args=(core, stop, ready, installed != "—" and status not in {"disabled", "conflict", "error"},
-                                            updates.on_ready), daemon=True).start()
-
     def request_shutdown(*_):
         stop.set()
 
@@ -291,22 +438,14 @@ def main():
     try:
         with ThreadingHTTPServer(("0.0.0.0", 8099), handler_for(status, installed, available, core_status, core_link,
                                                                     versions=update_status, apply=apply_update,
-                                                                    core_summary=core_summary, core_apply=updates.request)) as launcher:
+                                                                    core_summary=core_summary, core_apply=updates.request,
+                                                                    core_lifecycle=lifecycle.change)) as launcher:
             launcher.timeout = 1
             while not stop.is_set():
                 launcher.handle_request()
     finally:
         stop.set()
-        if controller is not None:
-            controller.shutdown()
-            controller.server_close()
-        if core is not None and core.poll() is None:
-            os.killpg(core.pid, signal.SIGTERM)
-            try:
-                core.wait(timeout=20)
-            except subprocess.TimeoutExpired:
-                os.killpg(core.pid, signal.SIGKILL)
-                core.wait()
+        lifecycle.close()
 
 
 if __name__ == "__main__":

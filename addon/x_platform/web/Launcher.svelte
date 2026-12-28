@@ -1,5 +1,5 @@
 <script>
-  let { status, state, installed, available, coreStatus, coreUrl, coreLinkDisplay, coreHintDisplay, updateToken, updateDisplay, updateNotice, coreInstalled, coreAvailable, corePhase, coreNotice, coreUpdateDisplay, coreUpdateToken, coreCurrent, coreTarget, coreDigest, demo = false } = $props();
+  let { status, state, installed, available, coreStatus, coreUrl, coreLinkDisplay, coreHintDisplay, updateToken, updateDisplay, updateNotice, coreInstalled, coreAvailable, corePhase, coreNotice, coreUpdateDisplay, coreUpdateToken, coreCurrent, coreTarget, coreDigest, coreLifecycleToken, coreRemoveDisplay, coreInstallDisplay, coreCheckDisplay, demo = false } = $props();
 </script>
 
 <main class="platform">
@@ -70,9 +70,17 @@
         {#if !demo}
           <a class="_button" href={coreUrl} target="_blank" rel="noopener noreferrer" style:display={coreLinkDisplay}>Open Workspace Core</a>
         {/if}
-        <form method="get">
+        <form method="get" style:display={coreCheckDisplay}>
           <button type="submit" name="workspace_check" value="1" disabled={demo}>Check for updates</button>
         </form>
+        {#if !demo}
+          <form method="post" style:display={coreInstallDisplay}>
+            <input type="hidden" name="workspace_action" value="install" />
+            <input type="hidden" name="token" value={coreLifecycleToken} />
+            <input type="hidden" name="confirmation" value="yes" />
+            <button type="submit">Install Workspace Core</button>
+          </form>
+        {/if}
       </div>
       {#if !demo}
         <small style:display={coreHintDisplay}>If Core is running but there is no Open link, open Home Assistant using its local IP address and return to X Platform.</small>
@@ -87,6 +95,16 @@
             <input type="hidden" name="digest" value={coreDigest} />
             <label><input type="checkbox" name="backup" value="yes" required /> I have backed up my data.</label>
             <button type="submit">Update Workspace Core</button>
+          </form>
+        </details>
+        <details class="workspace-update workspace-remove" style:display={coreRemoveDisplay}>
+          <summary>Remove</summary>
+          <form method="post">
+            <p>Remove the Workspace Core instance from X Platform and stop it. X Entities and Home Assistant stay available. Your Workspace data is retained, and you can install Core again from the bundled image. Save your work and finish active jobs first.</p>
+            <input type="hidden" name="workspace_action" value="remove" />
+            <input type="hidden" name="token" value={coreLifecycleToken} />
+            <label><input type="checkbox" name="confirmation" value="yes" required /> I want to remove Workspace Core and keep its data.</label>
+            <button type="submit">Remove Workspace Core</button>
           </form>
         </details>
       {/if}

@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.components.update import UpdateEntityFeature
 from homeassistant.config_entries import ConfigEntries
-from custom_components.extaas_com import api, config_flow, update
+from custom_components.extaas_com import api, config_flow, update, coordinator, binary_sensor
 for name in ("coordinator", "sensor", "binary_sensor", "switch", "button", "update"):
     importlib.import_module("custom_components.extaas_com." + name)
 assert api.ExtaasApiView.requires_auth is True
@@ -29,18 +29,25 @@ async def main():
         bad = await flow.async_step_user({"service_name": "Synthetic Workspace", "host": "http://bad/path", "port": 3010, "protocol": "workspace-core"})
         assert bad["errors"]["base"] == "cannot_connect"
         class Body:
+            def __init__(self, value):
+                self.value = value
             async def read(self, maximum):
-                return b'{"ok":true,"service":"workspace-core"}'
+                raw, self.value = self.value[:maximum], self.value[maximum:]
+                return raw
         class Response:
-            status = 200
-            content = Body()
+            def __init__(self, value=b'{"ok":true,"service":"workspace-core"}', status=200):
+                self.status, self.content = status, Body(value)
             async def __aenter__(self): return self
             async def __aexit__(self, *_): return False
         class Session:
+            def __init__(self, response=None):
+                self.response = response
             def get(self, url, **kwargs):
                 assert url == "http://127.0.0.1:3010/health"
                 assert kwargs["allow_redirects"] is False
-                return Response()
+                if isinstance(self.response, Exception):
+                    raise self.response
+                return self.response or Response()
         with patch.object(config_flow, "async_get_clientsession", return_value=Session()):
             result = await flow.async_step_user({"service_name": "Synthetic Workspace", "host": "127.0.0.1", "port": 3010, "protocol": "workspace-core"})
         assert result["type"] == "create_entry"
@@ -56,6 +63,23 @@ async def main():
         assert installed["type"] == "create_entry"
         assert installed["data"]["protocol"] == "workspace-core"
         assert installed["data"]["port"] == 3010
+        # Exercise the actual coordinator and connectivity entity across failure
+        # and recovery. Setup and the 30-second poll must agree on JSON /health.
+        workspace_entry = SimpleNamespace(entry_id="workspace-monitor", data=installed["data"])
+        shared = {"session": Session()}
+        hass.data["extaas_com"] = {workspace_entry.entry_id: {"entities": {}}, "_runtime": shared}
+        monitor = coordinator.ExtaasCoordinator(hass, workspace_entry)
+        connectivity = binary_sensor.WorkspaceConnectivity(monitor, workspace_entry)
+        for response, expected in ((Response(), True), (Response(b"OK"), False),
+                                   (Response(status=503), False), (asyncio.TimeoutError(), False),
+                                   (Response(status=302), False), (Response(b" " * 4097), False),
+                                   (Response(), True)):
+            shared["session"] = Session(response)
+            result = await monitor._async_update_data()
+            assert result["heartbeat"] is expected
+            assert connectivity.is_on is expected
+            assert connectivity.available is True
+        assert monitor.update_interval.total_seconds() == 30
         # Reproduce an existing X Entities tile tied to a legacy port. The
         # component update is approved in X Platform, not sent to that port.
         component = Path(root) / "custom_components" / "extaas_com"

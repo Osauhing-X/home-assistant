@@ -227,13 +227,14 @@ def workspace_link(headers, port):
     return ""
 
 
-def html_page(status, installed="—", available="—", core_status="Starting Workspace Core…", core_url="", update_token="", notice="", *, core_details=None, core_update_token=""):
+def html_page(status, installed="—", available="—", core_status="Starting Workspace Core…", core_url="", update_token="", notice="", *, core_details=None, core_update_token="", core_lifecycle_token=""):
     app = Path(__file__).parent
     template = app / "launcher.html"
     if not template.is_file():
         template = app / "web/dist/launcher.html"
     details = core_details or {}
     candidate = details.get("candidate") if core_update_token else None
+    action = details.get("action") if core_lifecycle_token else None
     values = {
         "STATUS": MESSAGES[status],
         "STATE": STATES[status],
@@ -242,7 +243,7 @@ def html_page(status, installed="—", available="—", core_status="Starting Wo
         "CORE_STATUS": core_status,
         "CORE_URL": core_url,
         "CORE_LINK_DISPLAY": "inline-flex" if core_url else "none",
-        "CORE_HINT_DISPLAY": "none" if core_url else "block",
+        "CORE_HINT_DISPLAY": "block" if not core_url and details.get("status") == "Running" else "none",
         "SETTINGS_URL": SETTINGS_URL,
         "UPDATE_TOKEN": update_token,
         "UPDATE_DISPLAY": "inline-flex" if update_token else "none",
@@ -256,6 +257,10 @@ def html_page(status, installed="—", available="—", core_status="Starting Wo
         "CORE_CURRENT_REVISION": details.get("current", "") if candidate else "",
         "CORE_TARGET_REVISION": candidate["target_revision"] if candidate else "",
         "CORE_RELEASE_DIGEST": candidate["digest"] if candidate else "",
+        "CORE_LIFECYCLE_TOKEN": core_lifecycle_token if action in {"remove", "install"} else "",
+        "CORE_REMOVE_DISPLAY": "inline-block" if action == "remove" else "none",
+        "CORE_INSTALL_DISPLAY": "inline-flex" if action == "install" else "none",
+        "CORE_CHECK_DISPLAY": "none" if action == "install" or details.get("status") == "Removal pending" else "inline-flex",
     }
     return re.sub(
         r"__X_PLATFORM_([A-Z_]+)__",
@@ -265,13 +270,14 @@ def html_page(status, installed="—", available="—", core_status="Starting Wo
 
 
 def handler_for(status, installed="—", available="—", core_status=lambda: "Starting Workspace Core…",
-                core_link=lambda headers: "", *, versions=None, apply=None, core_summary=None, core_apply=None):
+                core_link=lambda headers: "", *, versions=None, apply=None, core_summary=None, core_apply=None, core_lifecycle=None):
     token = token_urlsafe(32)
     core_token = token_urlsafe(32)
+    lifecycle_token = token_urlsafe(32)
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
-            if self.client_address[0] != INGRESS_GATEWAY or (apply is None and core_apply is None):
+            if self.client_address[0] != INGRESS_GATEWAY or (apply is None and core_apply is None and core_lifecycle is None):
                 self.send_error(403)
                 return
             if urlsplit(self.path).path not in ("/", ""):
@@ -288,7 +294,10 @@ def handler_for(status, installed="—", available="—", core_status=lambda: "S
                     self.send_error(400)
                     return
                 if "workspace_action" in params:
-                    self.apply_workspace_update(params)
+                    if params["workspace_action"] == ["update"]:
+                        self.apply_workspace_update(params)
+                    else:
+                        self.apply_workspace_lifecycle(params)
                     return
                 given, version = params["token"][0], params["version"][0]
                 if (apply is None or set(params) != {"token", "version"} or
@@ -305,6 +314,26 @@ def handler_for(status, installed="—", available="—", core_status=lambda: "S
                 self.send_launcher("Restart Home Assistant to load the new version.", status_override="updated")
             except (OSError, ValueError):
                 self.send_launcher("Update not applied. Reload to review the available version; check the X Platform log if it still fails.", code=409)
+
+        def apply_workspace_lifecycle(self, params):
+            required = {"workspace_action", "token", "confirmation"}
+            if (core_lifecycle is None or set(params) != required
+                    or params["workspace_action"][0] not in {"remove", "install"}
+                    or not compare_digest(params["token"][0], lifecycle_token)):
+                self.send_error(403)
+                return
+            action = params["workspace_action"][0]
+            if params["confirmation"] != ["yes"]:
+                self.send_launcher(code=409, core_notice="Confirm the Workspace action before continuing.")
+                return
+            try:
+                core_lifecycle(action)
+            except (OSError, ValueError):
+                self.send_launcher(code=409, core_notice="Workspace action could not be completed. Review the current status and X Platform log.")
+                return
+            self.send_launcher(code=202, core_notice=(
+                "Workspace Core removed. Saved Workspace data was retained." if action == "remove"
+                else "Workspace Core is starting with the existing data."))
 
         def apply_workspace_update(self, params):
             required = {"workspace_action", "token", "current", "target", "digest", "backup"}
@@ -337,7 +366,8 @@ def handler_for(status, installed="—", available="—", core_status=lambda: "S
                 details = {**details, "hint": core_notice}
             page = html_page(phase, current, next_version, core_status(), core_link(self.headers),
                              token if phase == "staged" and apply is not None else "", notice,
-                             core_details=details, core_update_token=core_token if core_apply else "")
+                             core_details=details, core_update_token=core_token if core_apply else "",
+                             core_lifecycle_token=lifecycle_token if core_lifecycle else "")
             self.send_response(code)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(page)))

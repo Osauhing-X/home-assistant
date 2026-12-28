@@ -88,6 +88,14 @@ class UpdatesTests(unittest.TestCase):
                 controller.request(OLD, NEW, DIGEST, True)
         self.assertEqual(json.loads(self.state.read_text())["stage"], "requested")
 
+    def test_removed_runtime_blocks_updates(self):
+        controller = self.controller()
+        controller.runtime_enabled = False
+        self.assertFalse(controller.public_state()["eligible"])
+        with self.assertRaisesRegex(ValueError, "removed"):
+            controller.request(OLD, NEW, DIGEST, True)
+        self.assertFalse(self.state.exists())
+
     def test_rebuild_uses_fixed_supervisor_endpoint(self):
         with patch.object(update.LOCAL, "open") as opener:
             context = opener.return_value.__enter__.return_value
@@ -204,5 +212,59 @@ class UpdatesTests(unittest.TestCase):
         self.assertIn(True, checks)
 
 
+class LifecycleIngressTests(unittest.TestCase):
+    def test_remove_and_install_routes_require_ingress_token_confirmation_and_exact_fields(self):
+        calls = []
+        removed = False
+
+        def summary(_force):
+            return {"status": "Not installed" if removed else "Running",
+                    "action": "install" if removed else "remove"}
+
+        def change(action):
+            nonlocal removed
+            calls.append(action)
+            removed = action == "remove"
+
+        server = adapter.ThreadingHTTPServer(("127.0.0.1", 0),
+            adapter.handler_for("present", core_summary=summary, core_lifecycle=change))
+        worker = threading.Thread(target=server.serve_forever)
+        worker.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(worker.join)
+        self.addCleanup(server.shutdown)
+        url = f"http://127.0.0.1:{server.server_port}/"
+        request = {"workspace_action": "remove", "token": "wrong", "confirmation": "yes"}
+
+        def post(data):
+            return urlopen(Request(url, data=urlencode(data).encode()), timeout=3)
+
+        with self.assertRaises(HTTPError) as response:
+            post(request)
+        self.assertEqual(response.exception.code, 403)
+
+        with patch.object(adapter, "INGRESS_GATEWAY", "127.0.0.1"):
+            with urlopen(url, timeout=3) as response:
+                page = response.read().decode()
+            self.assertRegex(page, r'class="workspace-update workspace-remove" style="display:\s*inline-block')
+            request["token"] = re.search(r'name="workspace_action" value="remove".*?name="token" value="([^"]+)"', page, re.S).group(1)
+            for data, code in ((dict(request, token="wrong"), 403),
+                               (dict(request, extra="bad"), 403),
+                               (dict(request, confirmation="no"), 409)):
+                with self.assertRaises(HTTPError) as response:
+                    post(data)
+                self.assertEqual(response.exception.code, code)
+            self.assertEqual(calls, [])
+            with post(request) as response:
+                self.assertEqual(response.status, 202)
+                page = response.read().decode()
+            self.assertIn("Not installed", page)
+            self.assertRegex(page, r'class="workspace-update workspace-remove" style="display:\s*none')
+            install_token = re.search(r'name="workspace_action" value="install".*?name="token" value="([^"]+)"', page, re.S).group(1)
+            with post(dict(request, workspace_action="install", token=install_token)) as response:
+                self.assertEqual(response.status, 202)
+            self.assertEqual(calls, ["remove", "install"])
+
 if __name__ == "__main__":
     unittest.main()
+

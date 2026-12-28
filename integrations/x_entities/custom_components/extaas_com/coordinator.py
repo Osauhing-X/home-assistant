@@ -1,7 +1,6 @@
 # coordinator.py
 import asyncio
-import json
-from .workspace_health import workspace_health_url, is_workspace_health
+from .workspace_health import async_workspace_health
 import logging
 import aiohttp
 import time
@@ -30,10 +29,10 @@ class ExtaasCoordinator(DataUpdateCoordinator):
         self.dynamic_entities = []  # {'name': 'Switch 1', 'type': 'switch', 'value': False}
         
 
-        if self.host and self.port and entry.data.get("protocol") != "workspace-core":
-            self.hass.loop.create_task(self._process_todo_loop())
-        else:
+        if not self.host or not self.port:
             _LOGGER.warning("Coordinator initialized without host/port")
+        elif entry.data.get("protocol") != "workspace-core":
+            self.hass.loop.create_task(self._process_todo_loop())
 
     async def _async_update_data(self):
         try:
@@ -76,13 +75,15 @@ class ExtaasCoordinator(DataUpdateCoordinator):
 
         prev = self.heartbeat_state
         workspace = self.entry.data.get("protocol") == "workspace-core"
-        url = workspace_health_url(self.host, self.port) if workspace else f"http://{self.host}:{self.port}/heartbeat"
-
         try:
             session = self.hass.data[DOMAIN]["_runtime"]["session"]
-            async with session.get(url, timeout=10) as resp:
-                text = await resp.text()
-                self.heartbeat_state = resp.status == 200 and text.strip() == "OK"
+            if workspace:
+                self.heartbeat_state = await async_workspace_health(session, self.host, self.port)
+            else:
+                url = f"http://{self.host}:{self.port}/heartbeat"
+                async with session.get(url, timeout=10) as resp:
+                    text = await resp.text()
+                    self.heartbeat_state = resp.status == 200 and text.strip() == "OK"
         except Exception:
             self.heartbeat_state = False
         

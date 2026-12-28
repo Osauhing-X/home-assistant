@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.1.2
+
+- Fix Workspace connectivity polling to use the verified JSON /health response rather than the legacy OK heartbeat. The sensor refreshes on failure and recovery, without redirects or unbounded response reads.
+- Match manual Workspace setup's default port to X Platform (3012).
+
 ## 3.0.0 — 2026-10-29
 
 - Separate the Workspace package manifest from the native HA component manifest; require the home-assistant host platform.

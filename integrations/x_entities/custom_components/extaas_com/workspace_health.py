@@ -1,5 +1,6 @@
 """Pure validation for the read-only Workspace connectivity check."""
 import ipaddress
+import json
 import re
 
 def workspace_health_url(host, port):
@@ -18,3 +19,24 @@ def workspace_health_url(host, port):
 
 def is_workspace_health(value):
     return isinstance(value, dict) and value.get("ok") is True and value.get("service") == "workspace-core"
+
+async def async_workspace_health(session, host, port, *, timeout=10):
+    """Check the same bounded, non-redirecting health contract during setup and polling."""
+    url = workspace_health_url(host, port)
+    async with session.get(url, timeout=timeout, allow_redirects=False) as response:
+        if response.status != 200:
+            return False
+        # StreamReader.read(n) may return less than n before EOF. Read all
+        # chunks up to one byte beyond the limit; never buffer an unbounded body.
+        body = bytearray()
+        while len(body) <= 4096:
+            chunk = await response.content.read(4097 - len(body))
+            if not chunk:
+                break
+            body.extend(chunk)
+        if len(body) > 4096:
+            return False
+        try:
+            return is_workspace_health(json.loads(body))
+        except (ValueError, UnicodeError):
+            return False
